@@ -19,3 +19,5 @@ x86/
 *.pdb
 *.zip
 *.tmp
+build_all.sh
+build_all.bat
