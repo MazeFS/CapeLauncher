@@ -3,227 +3,880 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CapeLandLauncher.Services;
 
-public class MinecraftLauncherService
+public sealed class MinecraftLauncherService
 {
     private readonly string _gamePath;
+    private readonly ModManagerService _modManager;
 
-    public MinecraftLauncherService(string gamePath)
+    public MinecraftLauncherService(string gamePath, ModManagerService? modManager = null)
     {
         _gamePath = Path.GetFullPath(gamePath);
+        _modManager = modManager ?? new ModManagerService();
     }
 
     public async Task LaunchAsync(
-            string username,
-            string minecraftVersion,
-            bool autoConnect,
-            int? allocatedRamMb,
-            Action<string, double>? onProgress)
+        string username,
+        string minecraftVersion,
+        bool autoConnect,
+        int? allocatedRamMb,
+        Action<string, double>? onProgress,
+        int requiredJavaMajor = 25,
+        CancellationToken cancellationToken = default)
     {
-        await Task.Run(async () =>
+        onProgress?.Invoke("Поиск Java...", 10);
+        string javaPath = await Task.Run(() => FindJavaPath(requiredJavaMajor), cancellationToken);
+
+        await Task.Run(CleanUpOldFabricCache, cancellationToken);
+
+        string librariesPath = Path.Combine(_gamePath, "libraries");
+        string versionsPath = Path.Combine(_gamePath, "versions");
+        string assetsPath = Path.Combine(_gamePath, "assets");
+        string cleanVersion = minecraftVersion.Replace("-fabric", "", StringComparison.OrdinalIgnoreCase).Trim();
+
+        onProgress?.Invoke("Проверка библиотек и нативных компонентов...", 25);
+        await EnsurePlatformLibrariesAsync(versionsPath, librariesPath, cleanVersion, onProgress, cancellationToken);
+
+        onProgress?.Invoke("Сборка classpath...", 55);
+        List<string> jarFiles = await Task.Run(() => ResolveLibraries(librariesPath, cleanVersion), cancellationToken);
+
+        bool hasFabricLoader = jarFiles.Any(j =>
+            Path.GetFileName(j).StartsWith("fabric-loader-", StringComparison.OrdinalIgnoreCase) &&
+            new FileInfo(j).Length > 0);
+
+        if (!hasFabricLoader && minecraftVersion.Contains("fabric", StringComparison.OrdinalIgnoreCase))
         {
-            onProgress?.Invoke("Поиск Java...", 20);
-            string javaPath = FindJavaPath();
+            throw new Exception(
+                "Не найден fabric-loader-*.jar в папке libraries. " +
+                "Попробуйте перезапустить обновление или очистить игру в настройках.");
+        }
 
-            CleanUpOldFabricCache();
+        string? clientJar = FindClientJar(versionsPath, librariesPath, cleanVersion);
+        if (string.IsNullOrEmpty(clientJar) || !File.Exists(clientJar))
+        {
+            throw new Exception($"Не найден .jar файл клиента для {minecraftVersion} в папке versions.");
+        }
 
-            onProgress?.Invoke("Сборка библиотек игры...", 50);
+        if (!jarFiles.Contains(clientJar, StringComparer.OrdinalIgnoreCase))
+        {
+            jarFiles.Add(clientJar);
+        }
 
-            string librariesPath = Path.Combine(_gamePath, "libraries");
-            string versionsPath = Path.Combine(_gamePath, "versions");
-            string assetsPath = Path.Combine(_gamePath, "assets");
-            string cleanVersion = minecraftVersion.Replace("-fabric", "", StringComparison.OrdinalIgnoreCase).Trim();
+        onProgress?.Invoke("Подготовка нативных библиотек...", 70);
+        string nativesFolderName = $"natives-{GetOsToken()}-{GetArchToken()}";
+        string nativesFullPath = Path.Combine(_gamePath, "bin", nativesFolderName);
+        await Task.Run(() => ExtractNativesFromJars(jarFiles, nativesFullPath), cancellationToken);
 
-            var jarFiles = ResolveLibraries(librariesPath, cleanVersion);
+        char pathSeparator = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ';' : ':';
+        var relativeJars = jarFiles
+            .Select(j => ToRelativeUnixPath(_gamePath, j))
+            .Distinct(StringComparer.Ordinal);
 
-            bool hasFabricLoader = jarFiles.Any(j =>
-                Path.GetFileName(j).StartsWith("fabric-loader-", StringComparison.OrdinalIgnoreCase) &&
-                new FileInfo(j).Length > 0);
+        string classPath = string.Join(pathSeparator, relativeJars);
+        string mainClass = ResolveMainClass(versionsPath, cleanVersion, minecraftVersion, hasFabricLoader);
+        string nativesRelPath = ToRelativeUnixPath(_gamePath, nativesFullPath);
+        string assetIndexId = ResolveAssetIndex(versionsPath, assetsPath, cleanVersion);
+        string offlineUuid = CreateOfflineUuid(username);
 
-            if (!hasFabricLoader)
+        string argsFilePath = Path.Combine(_gamePath, "java_args.txt");
+        int ramMb = allocatedRamMb is > 512 ? allocatedRamMb.Value : CalculateSafeRamMb();
+
+        var jvmArgs = new List<string>
+        {
+            $"-Xmx{ramMb}M",
+            "-XX:+UseG1GC",
+            "-Dfile.encoding=UTF-8"
+        };
+
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        {
+            jvmArgs.Add("-XstartOnFirstThread");
+        }
+
+        jvmArgs.Add(EscapeArgFileToken($"-Djava.library.path={nativesRelPath}"));
+        jvmArgs.Add("-cp");
+        jvmArgs.Add(EscapeArgFileToken(classPath));
+
+        await File.WriteAllLinesAsync(argsFilePath, jvmArgs, new UTF8Encoding(false), cancellationToken);
+
+        onProgress?.Invoke("Запуск Minecraft...", 85);
+
+        string gameLogPath = Path.Combine(_gamePath, "launcher_game.log");
+        string crashLogPath = Path.Combine(_gamePath, "launcher_crash.log");
+        TryDeleteFile(gameLogPath);
+        TryDeleteFile(crashLogPath);
+
+        var gameArgs = new List<string>
+        {
+            "@java_args.txt",
+            mainClass,
+            "--username", username,
+            "--version", cleanVersion,
+            "--gameDir", ".",
+            "--assetsDir", "assets",
+            "--assetIndex", assetIndexId,
+            "--uuid", offlineUuid,
+            "--accessToken", "0",
+            "--userType", "legacy"
+        };
+
+        if (autoConnect)
+        {
+            gameArgs.Add("--server");
+            gameArgs.Add("mc.capeland.ru");
+            gameArgs.Add("--port");
+            gameArgs.Add("25565");
+        }
+
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            await LaunchWindowsAsync(javaPath, gameArgs, gameLogPath, crashLogPath, onProgress, cancellationToken);
+        }
+        else
+        {
+            await LaunchUnixAsync(javaPath, gameArgs, gameLogPath, crashLogPath, onProgress, cancellationToken);
+        }
+    }
+
+    private static string ResolveMainClass(string versionsPath, string cleanVersion, string fullVersion, bool hasFabricLoader)
+    {
+        bool isFabric = hasFabricLoader || fullVersion.Contains("fabric", StringComparison.OrdinalIgnoreCase);
+
+        if (isFabric)
+        {
+            string fabricVersionJson = Path.Combine(versionsPath, fullVersion, $"{fullVersion}.json");
+            string? customFabricMain = TryReadKnotMainClass(fabricVersionJson);
+            if (!string.IsNullOrEmpty(customFabricMain))
             {
-                throw new Exception(
-                    "Не найден fabric-loader-*.jar в папке libraries. " +
-                    "Попробуйте перезапустить обновление или очистить игру в настройках.");
+                return customFabricMain;
             }
 
-            string? clientJar = FindClientJar(versionsPath, librariesPath, cleanVersion);
-            if (string.IsNullOrEmpty(clientJar) || !File.Exists(clientJar))
+            if (Directory.Exists(versionsPath))
             {
-                throw new Exception($"Не найден .jar файл клиента для {minecraftVersion} в папке versions.");
+                foreach (string jsonFile in Directory.GetFiles(versionsPath, "*.json", SearchOption.AllDirectories))
+                {
+                    string? candidate = TryReadKnotMainClass(jsonFile);
+                    if (!string.IsNullOrEmpty(candidate))
+                    {
+                        return candidate;
+                    }
+                }
             }
 
-            if (!jarFiles.Contains(clientJar, StringComparer.OrdinalIgnoreCase))
+            return "net.fabricmc.loader.impl.launch.knot.KnotClient";
+        }
+
+        string vanillaJson = Path.Combine(versionsPath, cleanVersion, $"{cleanVersion}.json");
+        return TryReadAnyMainClass(vanillaJson) ?? "net.minecraft.client.main.Main";
+    }
+
+    private static string? TryReadKnotMainClass(string jsonPath)
+    {
+        string? mc = TryReadAnyMainClass(jsonPath);
+        return (!string.IsNullOrEmpty(mc) && mc.Contains("knot", StringComparison.OrdinalIgnoreCase)) ? mc : null;
+    }
+
+    private static string? TryReadAnyMainClass(string jsonPath)
+    {
+        try
+        {
+            if (!File.Exists(jsonPath)) return null;
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
+            if (doc.RootElement.TryGetProperty("mainClass", out var mcProp) && mcProp.ValueKind == JsonValueKind.String)
             {
-                jarFiles.Add(clientJar);
+                string? val = mcProp.GetString();
+                if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    private async Task LaunchUnixAsync(
+        string javaPath,
+        List<string> gameArgs,
+        string gameLogPath,
+        string crashLogPath,
+        Action<string, double>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        if (Path.IsPathRooted(javaPath))
+        {
+            ModManagerService.EnsureUnixExecutable(javaPath);
+        }
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "/bin/sh",
+            WorkingDirectory = _gamePath,
+            UseShellExecute = false,
+            RedirectStandardInput = false,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false,
+            CreateNoWindow = true
+        };
+
+        startInfo.Environment["CAPELAND_LOG"] = gameLogPath;
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("j=\"$1\"; shift; exec \"$j\" \"$@\" > \"$CAPELAND_LOG\" 2>&1");
+        startInfo.ArgumentList.Add("sh");
+        startInfo.ArgumentList.Add(javaPath);
+        foreach (string arg in gameArgs)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        using var process = new Process { StartInfo = startInfo };
+
+        try
+        {
+            if (!process.Start())
+            {
+                throw new Exception("Операционная система не смогла запустить процесс Java.");
+            }
+        }
+        catch (Exception ex)
+        {
+            throw new Exception($"Не удалось запустить Java ({javaPath}): {ex.Message}");
+        }
+
+        onProgress?.Invoke("Инициализация клиента...", 95);
+
+        await WaitForGameStartupAsync(process, gameLogPath, crashLogPath, onProgress, cancellationToken);
+    }
+
+    private async Task LaunchWindowsAsync(
+        string javaPath,
+        List<string> gameArgs,
+        string gameLogPath,
+        string crashLogPath,
+        Action<string, double>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = javaPath,
+            WorkingDirectory = _gamePath,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+
+        foreach (string arg in gameArgs)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        var process = new Process
+        {
+            StartInfo = startInfo,
+            EnableRaisingEvents = true
+        };
+
+        var logLock = new object();
+        var logWriter = new StreamWriter(
+            new FileStream(gameLogPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite),
+            new UTF8Encoding(false))
+        {
+            AutoFlush = true
+        };
+        bool writerDisposed = false;
+
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data == null) return;
+            lock (logLock)
+            {
+                if (!writerDisposed) logWriter.WriteLine(e.Data);
+            }
+        };
+
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data == null) return;
+            lock (logLock)
+            {
+                if (!writerDisposed) logWriter.WriteLine("[STDERR] " + e.Data);
+            }
+        };
+
+        process.Exited += (_, _) =>
+        {
+            lock (logLock)
+            {
+                if (!writerDisposed)
+                {
+                    writerDisposed = true;
+                    try { logWriter.Dispose(); } catch { }
+                }
+            }
+            try { process.Dispose(); } catch { }
+        };
+
+        try
+        {
+            if (!process.Start())
+            {
+                lock (logLock)
+                {
+                    writerDisposed = true;
+                    logWriter.Dispose();
+                }
+                process.Dispose();
+                throw new Exception("Операционная система не смогла запустить процесс Java.");
             }
 
-            // Переводим все пути classpath в относительные от _gamePath с прямыми слэшами '/'
-            // Это полностью решает проблему кириллицы, пробелов и экранирования '\' в @argfile!
-            char pathSeparator = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ';' : ':';
-            var relativeJars = jarFiles
-                .Select(j => ToRelativeUnixPath(_gamePath, j))
-                .Distinct(StringComparer.Ordinal);
-
-            string classPath = string.Join(pathSeparator, relativeJars);
-            string mainClass = "net.fabricmc.loader.impl.launch.knot.KnotClient";
-
-            string nativesFullPath = ResolveNativesPath(Path.Combine(_gamePath, "bin"));
-            string nativesRelPath = Directory.Exists(nativesFullPath)
-                ? ToRelativeUnixPath(_gamePath, nativesFullPath)
-                : "bin";
-
-            string assetIndexId = ResolveAssetIndex(versionsPath, assetsPath, cleanVersion);
-            string offlineUuid = CreateOfflineUuid(username);
-
-            // В java_args.txt пишем только JVM-флаги и classpath с безопасными относительными путями
-            string argsFilePath = Path.Combine(_gamePath, "java_args.txt");
-            int ramMb = allocatedRamMb is > 512 ? allocatedRamMb.Value : CalculateSafeRamMb();
-            var jvmArgs = new List<string>
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        }
+        catch (Exception ex)
+        {
+            lock (logLock)
             {
-                $"-Xmx{ramMb}M",
-                "-XX:+UseG1GC",
-                "-Dfile.encoding=UTF-8",
-                $"\"-Djava.library.path={nativesRelPath}\"",
-                "-cp",
-                $"\"{classPath}\""
-            };
+                if (!writerDisposed)
+                {
+                    writerDisposed = true;
+                    try { logWriter.Dispose(); } catch { }
+                }
+            }
+            try { process.Dispose(); } catch { }
+            throw new Exception($"Не удалось запустить Java ({javaPath}): {ex.Message}");
+        }
 
-            File.WriteAllLines(argsFilePath, jvmArgs, new UTF8Encoding(false));
+        onProgress?.Invoke("Инициализация клиента...", 95);
 
-            onProgress?.Invoke("Запуск Minecraft...", 90);
-
-            string crashLogPath = Path.Combine(_gamePath, "launcher_crash.log");
-            try { if (File.Exists(crashLogPath)) File.Delete(crashLogPath); } catch { }
-
-            var startInfo = new ProcessStartInfo
+        try
+        {
+            await WaitForGameStartupAsync(process, gameLogPath, crashLogPath, onProgress, cancellationToken);
+        }
+        catch
+        {
+            lock (logLock)
             {
-                FileName = javaPath,
-                WorkingDirectory = _gamePath,
-                UseShellExecute = false,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true
-            };
+                if (!writerDisposed)
+                {
+                    writerDisposed = true;
+                    try { logWriter.Dispose(); } catch { }
+                }
+            }
+            try { process.Dispose(); } catch { }
+            throw;
+        }
+    }
 
-            // Передаём параметры через ArgumentList (без ручного экранирования кавычек)
-            startInfo.ArgumentList.Add("@java_args.txt");
-            startInfo.ArgumentList.Add(mainClass);
-            startInfo.ArgumentList.Add("--username");
-            startInfo.ArgumentList.Add(username);
-            startInfo.ArgumentList.Add("--version");
-            startInfo.ArgumentList.Add(cleanVersion);
-            startInfo.ArgumentList.Add("--gameDir");
-            startInfo.ArgumentList.Add(".");
-            startInfo.ArgumentList.Add("--assetsDir");
-            startInfo.ArgumentList.Add("assets");
-            startInfo.ArgumentList.Add("--assetIndex");
-            startInfo.ArgumentList.Add(assetIndexId);
-            startInfo.ArgumentList.Add("--uuid");
-            startInfo.ArgumentList.Add(offlineUuid);
-            startInfo.ArgumentList.Add("--accessToken");
-            startInfo.ArgumentList.Add("0");
-            startInfo.ArgumentList.Add("--userType");
-            startInfo.ArgumentList.Add("legacy");
+    private async Task WaitForGameStartupAsync(
+        Process process,
+        string gameLogPath,
+        string crashLogPath,
+        Action<string, double>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        const int maxWaitTicks = 30;
+        for (int i = 0; i < maxWaitTicks; i++)
+        {
+            await Task.Delay(500, cancellationToken);
 
-            if (autoConnect)
+            if (process.HasExited)
             {
-                startInfo.ArgumentList.Add("--server");
-                startInfo.ArgumentList.Add("mc.capeland.ru");
-                startInfo.ArgumentList.Add("--port");
-                startInfo.ArgumentList.Add("25565");
+                await Task.Delay(200, cancellationToken);
+                string logContent = ReadSharedLogTail(gameLogPath);
+
+                if (process.ExitCode != 0 || ContainsFatalStartupError(logContent))
+                {
+                    SaveCrashLog(crashLogPath, logContent);
+                    string hint = ExtractFirstErrorHint(logContent);
+                    throw new Exception(
+                        $"Игра аварийно закрылась с кодом {process.ExitCode}.{hint}\nЛог сохранён в: launcher_crash.log");
+                }
+                return;
             }
 
-            using var process = new Process { StartInfo = startInfo };
-            var logBuilder = new StringBuilder();
-            bool captureLogs = true;
+            if (i >= 4 && IsClientWindowInitialized(gameLogPath))
+            {
+                onProgress?.Invoke("Minecraft запущен!", 100);
+                return;
+            }
+        }
 
-            process.OutputDataReceived += (_, e) =>
+        onProgress?.Invoke("Инициализация клиента...", 100);
+    }
+
+    private bool IsClientWindowInitialized(string gameLogPath)
+    {
+        string content = ReadSharedLogTail(gameLogPath);
+        if (IsStartupMarkerPresent(content)) return true;
+
+        string latestLog = Path.Combine(_gamePath, "logs", "latest.log");
+        string mcLogContent = ReadSharedLogTail(latestLog);
+        return IsStartupMarkerPresent(mcLogContent);
+    }
+
+    private static bool IsStartupMarkerPresent(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        return text.Contains("Setting user:", StringComparison.Ordinal) ||
+               text.Contains("Backend library: LWJGL", StringComparison.Ordinal) ||
+               text.Contains("OpenAL initialized", StringComparison.Ordinal) ||
+               text.Contains("Created: ", StringComparison.Ordinal);
+    }
+
+    private static bool ContainsFatalStartupError(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        return text.Contains("UnsatisfiedLinkError", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("UnsupportedClassVersionError", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("Incompatible mods found", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("Failed to launch", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ExtractFirstErrorHint(string fullLog)
+    {
+        if (string.IsNullOrWhiteSpace(fullLog)) return string.Empty;
+
+        string? firstErrorLine = fullLog
+            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(l =>
+                l.Contains("UnsatisfiedLinkError", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("UnsupportedClassVersionError", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("ClassNotFoundException", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("Error", StringComparison.OrdinalIgnoreCase));
+
+        return firstErrorLine != null ? $"\nПричина: {firstErrorLine.Trim()}" : string.Empty;
+    }
+
+    private static string ReadSharedLogTail(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return string.Empty;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(fs, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static void SaveCrashLog(string crashLogPath, string content)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(content))
             {
-                if (e.Data != null && captureLogs)
-                    lock (logBuilder) logBuilder.AppendLine(e.Data);
-            };
-            process.ErrorDataReceived += (_, e) =>
+                File.WriteAllText(crashLogPath, content, new UTF8Encoding(false));
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task EnsurePlatformLibrariesAsync(
+        string versionsPath,
+        string librariesPath,
+        string cleanVersion,
+        Action<string, double>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        var missingArtifacts = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        CollectLibrariesFromVersionJsons(versionsPath, librariesPath, cleanVersion, missingArtifacts);
+        CollectMissingLwjglNativesFallback(librariesPath, missingArtifacts);
+
+        if (missingArtifacts.Count == 0) return;
+
+        int total = missingArtifacts.Count;
+        int current = 0;
+
+        foreach (var kvp in missingArtifacts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            current++;
+            string targetPath = kvp.Key;
+            string fileName = Path.GetFileName(targetPath);
+
+            onProgress?.Invoke($"Докачка библиотеки ({current}/{total}): {fileName}", 25 + (30.0 * current / total));
+
+            bool downloaded = false;
+            foreach (string url in kvp.Value)
             {
-                if (e.Data != null && captureLogs)
-                    lock (logBuilder) logBuilder.AppendLine("[STDERR] " + e.Data);
-            };
+                try
+                {
+                    await _modManager.DownloadFileAsync(url, targetPath, null, cancellationToken);
+                    if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
+                    {
+                        downloaded = true;
+                        break;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch
+                {
+                }
+            }
+
+            if (!downloaded && File.Exists(targetPath) && new FileInfo(targetPath).Length == 0)
+            {
+                TryDeleteFile(targetPath);
+            }
+        }
+    }
+
+    private void CollectLibrariesFromVersionJsons(
+        string versionsPath,
+        string librariesPath,
+        string cleanVersion,
+        Dictionary<string, List<string>> missingArtifacts)
+    {
+        if (!Directory.Exists(versionsPath)) return;
+
+        var visitedJsons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var queue = new Queue<string>();
+
+        string primaryJson = Path.Combine(versionsPath, cleanVersion, $"{cleanVersion}.json");
+        if (File.Exists(primaryJson))
+        {
+            queue.Enqueue(primaryJson);
+        }
+
+        foreach (string jsonFile in Directory.GetFiles(versionsPath, "*.json", SearchOption.AllDirectories))
+        {
+            queue.Enqueue(jsonFile);
+        }
+
+        string osName = GetMojangOsName();
+        string nativeKey = $"natives-{osName}";
+
+        while (queue.Count > 0)
+        {
+            string jsonPath = queue.Dequeue();
+            if (!visitedJsons.Add(jsonPath) || !File.Exists(jsonPath)) continue;
 
             try
             {
-                if (!process.Start())
-                    throw new Exception("Операционная система не смогла запустить процесс Java.");
+                using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
+                var root = doc.RootElement;
 
-                process.BeginOutputReadLine();
-                process.BeginErrorReadLine();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Не удалось запустить Java ({javaPath}): {ex.Message}");
-            }
-
-            onProgress?.Invoke("Инициализация клиента...", 100);
-
-            // Ждём до 5 секунд, проверяя каждую секунду на ранний краш
-            for (int i = 0; i < 10; i++)
-            {
-                await Task.Delay(500);
-                if (process.HasExited) break;
-            }
-
-            if (process.HasExited && process.ExitCode != 0)
-            {
-                // Даём асинхронным потокам чтения дочитать хвост вывода
-                try { process.WaitForExit(1000); } catch { }
-                await Task.Delay(150);
-
-                string fullLog;
-                lock (logBuilder)
+                if (root.TryGetProperty("inheritsFrom", out var inheritsProp) &&
+                    inheritsProp.ValueKind == JsonValueKind.String)
                 {
-                    fullLog = logBuilder.ToString();
+                    string? parentId = inheritsProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(parentId))
+                    {
+                        string parentJson = Path.Combine(versionsPath, parentId, $"{parentId}.json");
+                        if (File.Exists(parentJson)) queue.Enqueue(parentJson);
+                    }
                 }
 
-                File.WriteAllText(crashLogPath, fullLog, new UTF8Encoding(false));
+                if (!root.TryGetProperty("libraries", out var libsProp) || libsProp.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
 
-                string? firstErrorLine = fullLog
-                    .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                    .FirstOrDefault(l =>
-                        l.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
-                        l.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
-                        l.Contains("UnsupportedClassVersionError", StringComparison.OrdinalIgnoreCase));
+                foreach (var lib in libsProp.EnumerateArray())
+                {
+                    if (!AreLibraryRulesAllowed(lib, osName)) continue;
 
-                string hint = firstErrorLine != null ? $"\nПричина: {firstErrorLine}" : "";
-                throw new Exception(
-                    $"Игра аварийно закрылась с кодом {process.ExitCode}.{hint}\nЛог сохранён в: launcher_crash.log");
+                    if (lib.TryGetProperty("downloads", out var downloads))
+                    {
+                        if (downloads.TryGetProperty("artifact", out var artifact))
+                        {
+                            EnqueueArtifactIfMissing(artifact, librariesPath, missingArtifacts);
+                        }
+
+                        if (lib.TryGetProperty("natives", out var nativesObj) &&
+                            nativesObj.TryGetProperty(osName, out var classifierTemplateProp) &&
+                            classifierTemplateProp.ValueKind == JsonValueKind.String &&
+                            downloads.TryGetProperty("classifiers", out var classifiers))
+                        {
+                            string? classifierKey = classifierTemplateProp.GetString()?
+                                .Replace("${arch}", Environment.Is64BitOperatingSystem ? "64" : "32", StringComparison.Ordinal);
+
+                            if (!string.IsNullOrEmpty(classifierKey) &&
+                                classifiers.TryGetProperty(classifierKey, out var nativeArtifact))
+                            {
+                                EnqueueArtifactIfMissing(nativeArtifact, librariesPath, missingArtifacts);
+                            }
+                        }
+                        else if (downloads.TryGetProperty("classifiers", out var classifiersFallback) &&
+                                 classifiersFallback.TryGetProperty(nativeKey, out var directNativeArtifact))
+                        {
+                            EnqueueArtifactIfMissing(directNativeArtifact, librariesPath, missingArtifacts);
+                        }
+                    }
+                    else if (lib.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
+                    {
+                        string? mavenCoord = nameProp.GetString();
+                        string baseRepo = lib.TryGetProperty("url", out var urlProp) && urlProp.ValueKind == JsonValueKind.String
+                            ? (urlProp.GetString() ?? "https://libraries.minecraft.net/").TrimEnd('/') + "/"
+                            : "https://libraries.minecraft.net/";
+
+                        if (!string.IsNullOrWhiteSpace(mavenCoord) && TryMavenToRelativePath(mavenCoord, out string relPath))
+                        {
+                            string targetPath = Path.Combine(librariesPath, relPath.Replace('/', Path.DirectorySeparatorChar));
+                            if (!File.Exists(targetPath) || new FileInfo(targetPath).Length == 0)
+                            {
+                                AddCandidateUrls(missingArtifacts, targetPath,
+                                    baseRepo + relPath,
+                                    "https://repo1.maven.org/maven2/" + relPath,
+                                    "https://libraries.minecraft.net/" + relPath);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void CollectMissingLwjglNativesFallback(
+        string librariesPath,
+        Dictionary<string, List<string>> missingArtifacts)
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
+
+        string lwjglRoot = Path.Combine(librariesPath, "org", "lwjgl");
+        if (!Directory.Exists(lwjglRoot)) return;
+
+        string classifier = GetLwjglNativeClassifier();
+
+        foreach (string moduleDir in Directory.GetDirectories(lwjglRoot))
+        {
+            string moduleName = Path.GetFileName(moduleDir);
+            if (moduleName.Contains("-natives-", StringComparison.OrdinalIgnoreCase)) continue;
+
+            foreach (string versionDir in Directory.GetDirectories(moduleDir))
+            {
+                string version = Path.GetFileName(versionDir);
+                string baseJar = Path.Combine(versionDir, $"{moduleName}-{version}.jar");
+                if (!File.Exists(baseJar)) continue;
+
+                bool moduleUsesNatives = Directory.GetFiles(versionDir, "*-natives-*.jar").Length > 0 ||
+                                         IsCoreLwjglNativeModule(moduleName);
+                if (!moduleUsesNatives) continue;
+
+                string expectedNativeFileName = $"{moduleName}-{version}-{classifier}.jar";
+                string expectedNativePath = Path.Combine(versionDir, expectedNativeFileName);
+
+                if (File.Exists(expectedNativePath) && new FileInfo(expectedNativePath).Length > 0) continue;
+
+                string relUrlPath = $"org/lwjgl/{moduleName}/{version}/{expectedNativeFileName}";
+                AddCandidateUrls(missingArtifacts, expectedNativePath,
+                    "https://libraries.minecraft.net/" + relUrlPath,
+                    "https://repo1.maven.org/maven2/" + relUrlPath);
+            }
+        }
+    }
+
+    private static bool IsCoreLwjglNativeModule(string moduleName) =>
+        moduleName is "lwjgl" or "lwjgl-glfw" or "lwjgl-jemalloc" or "lwjgl-openal" or
+        "lwjgl-opengl" or "lwjgl-stb" or "lwjgl-tinyfd" or "lwjgl-freetype";
+
+    private static void EnqueueArtifactIfMissing(
+        JsonElement artifact,
+        string librariesPath,
+        Dictionary<string, List<string>> missingArtifacts)
+    {
+        if (!artifact.TryGetProperty("path", out var pathProp) ||
+            !artifact.TryGetProperty("url", out var urlProp))
+        {
+            return;
+        }
+
+        string? relPath = pathProp.GetString();
+        string? url = urlProp.GetString();
+        if (string.IsNullOrWhiteSpace(relPath) || string.IsNullOrWhiteSpace(url)) return;
+
+        string targetPath = Path.Combine(librariesPath, relPath.Replace('/', Path.DirectorySeparatorChar));
+        if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0) return;
+
+        AddCandidateUrls(missingArtifacts, targetPath, url, "https://repo1.maven.org/maven2/" + relPath.TrimStart('/'));
+    }
+
+    private static void AddCandidateUrls(Dictionary<string, List<string>> map, string targetPath, params string[] urls)
+    {
+        if (!map.TryGetValue(targetPath, out var list))
+        {
+            list = new List<string>();
+            map[targetPath] = list;
+        }
+
+        foreach (string u in urls)
+        {
+            if (!string.IsNullOrWhiteSpace(u) && !list.Contains(u, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(u);
+            }
+        }
+    }
+
+    private static bool AreLibraryRulesAllowed(JsonElement lib, string currentOs)
+    {
+        if (!lib.TryGetProperty("rules", out var rulesProp) || rulesProp.ValueKind != JsonValueKind.Array)
+        {
+            return true;
+        }
+
+        bool allowed = false;
+        string currentArch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64";
+
+        foreach (var rule in rulesProp.EnumerateArray())
+        {
+            string action = rule.TryGetProperty("action", out var actProp) ? actProp.GetString() ?? "allow" : "allow";
+            bool matches = true;
+
+            if (rule.TryGetProperty("os", out var osProp) && osProp.ValueKind == JsonValueKind.Object)
+            {
+                if (osProp.TryGetProperty("name", out var osNameProp) && osNameProp.ValueKind == JsonValueKind.String)
+                {
+                    if (!string.Equals(osNameProp.GetString(), currentOs, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matches = false;
+                    }
+                }
+
+                if (matches && osProp.TryGetProperty("arch", out var archProp) && archProp.ValueKind == JsonValueKind.String)
+                {
+                    string reqArch = archProp.GetString() ?? string.Empty;
+                    bool archMatch = reqArch switch
+                    {
+                        "x86" => !Environment.Is64BitOperatingSystem,
+                        "arm64" or "aarch64" => currentArch == "arm64",
+                        "x64" or "x86_64" or "amd64" => currentArch == "x86_64",
+                        _ => true
+                    };
+                    if (!archMatch) matches = false;
+                }
             }
 
-            // Игра успешно запустилась — перестаём копить логи в память и отпускаем обёртку Process
-            captureLogs = false;
-            try { process.CancelOutputRead(); } catch { }
-            try { process.CancelErrorRead(); } catch { }
-        });
+            if (matches)
+            {
+                allowed = string.Equals(action, "allow", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return allowed;
     }
 
-    private static string ToRelativeUnixPath(string basePath, string targetPath)
+    private static bool TryMavenToRelativePath(string coordinate, out string relativePath)
     {
-        string rel = Path.GetRelativePath(basePath, targetPath);
-        return rel.Replace('\\', '/');
+        relativePath = string.Empty;
+        string[] mainParts = coordinate.Split('@');
+        string ext = mainParts.Length > 1 ? mainParts[1] : "jar";
+        string[] parts = mainParts[0].Split(':');
+
+        if (parts.Length < 3) return false;
+
+        string groupPath = parts[0].Replace('.', '/');
+        string artifact = parts[1];
+        string version = parts[2];
+        string classifier = parts.Length > 3 ? "-" + parts[3] : string.Empty;
+
+        relativePath = $"{groupPath}/{artifact}/{version}/{artifact}-{version}{classifier}.{ext}";
+        return true;
     }
+
+    private static void ExtractNativesFromJars(List<string> jarFiles, string nativesDestDir)
+    {
+        Directory.CreateDirectory(nativesDestDir);
+
+        foreach (string jar in jarFiles)
+        {
+            string fileName = Path.GetFileName(jar);
+            if (!fileName.Contains("-natives-", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!File.Exists(jar)) continue;
+
+            try
+            {
+                using var archive = ZipFile.OpenRead(jar);
+                foreach (var entry in archive.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name)) continue;
+                    string entryName = entry.Name;
+
+                    bool isNativeBinary =
+                        entryName.EndsWith(".so", StringComparison.OrdinalIgnoreCase) ||
+                        entryName.Contains(".so.", StringComparison.OrdinalIgnoreCase) ||
+                        entryName.EndsWith(".dylib", StringComparison.OrdinalIgnoreCase) ||
+                        entryName.EndsWith(".jnilib", StringComparison.OrdinalIgnoreCase) ||
+                        entryName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+
+                    if (!isNativeBinary) continue;
+
+                    string outPath = Path.Combine(nativesDestDir, entryName);
+                    if (File.Exists(outPath) && new FileInfo(outPath).Length == entry.Length) continue;
+
+                    entry.ExtractToFile(outPath, overwrite: true);
+                    ModManagerService.EnsureUnixExecutable(outPath);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        ModManagerService.RemoveMacQuarantine(nativesDestDir);
+    }
+
+    private static string EscapeArgFileToken(string arg)
+    {
+        if (string.IsNullOrEmpty(arg)) return "\"\"";
+
+        bool needsQuotes = arg.Any(c => char.IsWhiteSpace(c) || c == '#' || c == '"' || c == '\'');
+        if (!needsQuotes) return arg;
+
+        return "\"" + arg.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    private static string GetMojangOsName() =>
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows" :
+        RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "osx" : "linux";
+
+    private static string GetOsToken() =>
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows" :
+        RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "macos" : "linux";
+
+    private static string GetArchToken() =>
+        RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+
+    private static string GetLwjglNativeClassifier()
+    {
+        string os = GetOsToken();
+        bool isArm64 = RuntimeInformation.OSArchitecture == Architecture.Arm64;
+        return isArm64 ? $"natives-{os}-arm64" : $"natives-{os}";
+    }
+
+    private static string ToRelativeUnixPath(string basePath, string targetPath) =>
+        Path.GetRelativePath(basePath, targetPath).Replace('\\', '/');
 
     private static string CreateOfflineUuid(string username)
     {
         byte[] hash = MD5.HashData(Encoding.UTF8.GetBytes($"OfflinePlayer:{username}"));
-        hash[6] = (byte)((hash[6] & 0x0F) | 0x30); // version 3
-        hash[8] = (byte)((hash[8] & 0x3F) | 0x80); // IETF variant
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x30);
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
 
         string hex = Convert.ToHexString(hash).ToLowerInvariant();
         return $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..32]}";
@@ -248,7 +901,7 @@ public class MinecraftLauncherService
             string indexesDir = Path.Combine(assetsPath, "indexes");
             if (Directory.Exists(indexesDir))
             {
-                var jsonFiles = Directory.GetFiles(indexesDir, "*.json");
+                string[] jsonFiles = Directory.GetFiles(indexesDir, "*.json");
                 if (jsonFiles.Length > 0)
                 {
                     return Path.GetFileNameWithoutExtension(
@@ -256,29 +909,11 @@ public class MinecraftLauncherService
                 }
             }
         }
-        catch { }
-
-        return cleanVersion;
-    }
-
-    private static string ResolveNativesPath(string binPath)
-    {
-        if (!Directory.Exists(binPath)) return binPath;
-
-        string nativeExt = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "*.dll"
-            : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "*.dylib"
-            : "*.so";
-
-        if (Directory.GetFiles(binPath, nativeExt).Length > 0)
-            return binPath;
-
-        foreach (var dir in Directory.GetDirectories(binPath))
+        catch
         {
-            if (Directory.GetFiles(dir, nativeExt).Length > 0)
-                return dir;
         }
 
-        return binPath;
+        return cleanVersion;
     }
 
     private void CleanUpOldFabricCache()
@@ -291,7 +926,9 @@ public class MinecraftLauncherService
                 Directory.Delete(fabricCache, true);
             }
         }
-        catch { }
+        catch
+        {
+        }
     }
 
     private List<string> ResolveLibraries(string librariesPath, string cleanVersion)
@@ -299,10 +936,12 @@ public class MinecraftLauncherService
         var result = new List<string>();
         if (!Directory.Exists(librariesPath)) return result;
 
-        var allJars = Directory.GetFiles(librariesPath, "*.jar", SearchOption.AllDirectories);
+        string[] allJars = Directory.GetFiles(librariesPath, "*.jar", SearchOption.AllDirectories);
 
         var filteredJars = allJars.Where(jar =>
         {
+            if (new FileInfo(jar).Length == 0) return false;
+
             string path = jar.Replace('\\', '/').ToLowerInvariant();
             string fileName = Path.GetFileName(path);
 
@@ -315,17 +954,12 @@ public class MinecraftLauncherService
                 path.Contains("asm-debug-all"))
                 return false;
 
-            // Отсеиваем нативы чужих ОС/архитектур
-            if (fileName.Contains("-natives-"))
-            {
-                if (!IsNativeForCurrentPlatform(fileName))
-                    return false;
-            }
+            if (fileName.Contains("-natives-") && !IsNativeForCurrentPlatform(fileName))
+                return false;
 
             return true;
         }).ToList();
 
-        // Для ASM, fabric-loader и intermediary выбираем строго одну (новейшую по semver) версию
         SelectNewestArtifactGroup(filteredJars, j => j.Replace('\\', '/').Contains("/org/ow2/asm/"),
             j => Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(j)) ?? ""));
 
@@ -336,12 +970,11 @@ public class MinecraftLauncherService
             j => Path.GetFileName(j).StartsWith("intermediary-", StringComparison.OrdinalIgnoreCase),
             preferredFilter: j => j.Contains(cleanVersion, StringComparison.OrdinalIgnoreCase));
 
-        // Дедупликация по имени артефакта без версии (чтобы не попадали например gson-2.10 и gson-2.11 вместе)
         var byArtifact = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var jar in filteredJars)
+        foreach (string jar in filteredJars)
         {
             string key = ExtractArtifactGroupKey(librariesPath, jar);
-            if (!byArtifact.TryGetValue(key, out var existing) || CompareJarVersion(jar, existing) > 0)
+            if (!byArtifact.TryGetValue(key, out string? existing) || CompareJarVersion(jar, existing) > 0)
             {
                 byArtifact[key] = jar;
             }
@@ -360,19 +993,25 @@ public class MinecraftLauncherService
         if (isWin)
         {
             if (!fileName.Contains("-natives-windows")) return false;
-            return isArm64 ? fileName.Contains("arm64") : !fileName.Contains("arm64") && !fileName.Contains("x86");
+            return isArm64
+                ? fileName.Contains("arm64")
+                : !fileName.Contains("arm64") && !fileName.Contains("x86");
         }
 
         if (isMac)
         {
             if (!fileName.Contains("-natives-macos") && !fileName.Contains("-natives-osx")) return false;
-            return isArm64 ? fileName.Contains("arm64") : !fileName.Contains("arm64");
+            return isArm64
+                ? fileName.Contains("arm64")
+                : !fileName.Contains("arm64");
         }
 
         if (isLinux)
         {
             if (!fileName.Contains("-natives-linux")) return false;
-            return isArm64 ? fileName.Contains("arm64") : !fileName.Contains("arm64");
+            return isArm64
+                ? fileName.Contains("arm64")
+                : !fileName.Contains("arm64") && !fileName.Contains("arm32") && !fileName.Contains("x86");
         }
 
         return true;
@@ -413,7 +1052,6 @@ public class MinecraftLauncherService
 
     private static string ExtractArtifactGroupKey(string librariesPath, string jarPath)
     {
-        // Для Maven-структуры libraries/<group>/<artifact>/<version>/<jar> ключ — "<artifact>|<classifier>"
         string rel = Path.GetRelativePath(librariesPath, jarPath).Replace('\\', '/');
         string[] parts = rel.Split('/');
         string fileName = Path.GetFileNameWithoutExtension(jarPath);
@@ -429,10 +1067,8 @@ public class MinecraftLauncherService
         return fileName;
     }
 
-    private static int CompareJarVersion(string a, string b)
-    {
-        return ExtractVersionFromPath(a).CompareTo(ExtractVersionFromPath(b));
-    }
+    private static int CompareJarVersion(string a, string b) =>
+        ExtractVersionFromPath(a).CompareTo(ExtractVersionFromPath(b));
 
     private static Version ExtractVersionFromPath(string jarPath)
     {
@@ -474,12 +1110,11 @@ public class MinecraftLauncherService
             string exactDir = Path.Combine(versionsPath, cleanVersion);
             if (Directory.Exists(exactDir))
             {
-                var exactJars = Directory.GetFiles(exactDir, "*.jar");
+                string[] exactJars = Directory.GetFiles(exactDir, "*.jar");
                 if (exactJars.Length > 0) return exactJars[0];
             }
 
-            var jars = Directory.GetFiles(versionsPath, "*.jar", SearchOption.AllDirectories);
-            foreach (var jar in jars)
+            foreach (string jar in Directory.GetFiles(versionsPath, "*.jar", SearchOption.AllDirectories))
             {
                 string name = Path.GetFileName(jar).ToLowerInvariant();
                 if (!name.Contains("fabric-loader"))
@@ -490,7 +1125,7 @@ public class MinecraftLauncherService
         string mojangLibDir = Path.Combine(librariesPath, "com", "mojang", "minecraft", cleanVersion);
         if (Directory.Exists(mojangLibDir))
         {
-            var jars = Directory.GetFiles(mojangLibDir, "*.jar");
+            string[] jars = Directory.GetFiles(mojangLibDir, "*.jar");
             if (jars.Length > 0) return jars[0];
         }
 
@@ -498,7 +1133,7 @@ public class MinecraftLauncherService
         return File.Exists(rootClientJar) ? rootClientJar : null;
     }
 
-    private string FindJavaPath()
+    private string FindJavaPath(int minJavaMajor)
     {
         string exeName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "javaw.exe" : "java";
 
@@ -507,10 +1142,14 @@ public class MinecraftLauncherService
             if (!Directory.Exists(baseDir)) continue;
 
             var candidates = Directory.GetFiles(baseDir, exeName, SearchOption.AllDirectories)
-                .OrderByDescending(p => GetJavaMajorFromReleaseFile(p))
+                .OrderByDescending(GetJavaMajorFromReleaseFile)
                 .ToList();
 
-            if (candidates.Count > 0) return candidates[0];
+            if (candidates.Count > 0)
+            {
+                ModManagerService.EnsureRuntimeUnixPermissions(baseDir);
+                return candidates[0];
+            }
         }
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -522,13 +1161,39 @@ public class MinecraftLauncherService
                 @"C:\Program Files\Microsoft"
             };
 
-            foreach (var root in roots)
+            foreach (string root in roots)
             {
                 if (!Directory.Exists(root)) continue;
-                foreach (var dir in Directory.GetDirectories(root).OrderByDescending(d => d))
+                foreach (string dir in Directory.GetDirectories(root).OrderByDescending(d => d))
                 {
                     string exe = Path.Combine(dir, "bin", "javaw.exe");
-                    if (File.Exists(exe) && GetJavaMajorFromReleaseFile(exe) >= 25)
+                    if (File.Exists(exe) && GetJavaMajorFromReleaseFile(exe) >= minJavaMajor)
+                        return exe;
+                }
+            }
+        }
+        else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        {
+            const string jvmRoot = "/usr/lib/jvm";
+            if (Directory.Exists(jvmRoot))
+            {
+                foreach (string dir in Directory.GetDirectories(jvmRoot).OrderByDescending(d => d))
+                {
+                    string exe = Path.Combine(dir, "bin", "java");
+                    if (File.Exists(exe) && GetJavaMajorFromReleaseFile(exe) >= minJavaMajor)
+                        return exe;
+                }
+            }
+        }
+        else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        {
+            const string jvmRoot = "/Library/Java/JavaVirtualMachines";
+            if (Directory.Exists(jvmRoot))
+            {
+                foreach (string dir in Directory.GetDirectories(jvmRoot).OrderByDescending(d => d))
+                {
+                    string exe = Path.Combine(dir, "Contents", "Home", "bin", "java");
+                    if (File.Exists(exe) && GetJavaMajorFromReleaseFile(exe) >= minJavaMajor)
                         return exe;
                 }
             }
@@ -548,7 +1213,7 @@ public class MinecraftLauncherService
             string releaseFile = Path.Combine(javaHome, "release");
             if (File.Exists(releaseFile))
             {
-                foreach (var line in File.ReadAllLines(releaseFile))
+                foreach (string line in File.ReadAllLines(releaseFile))
                 {
                     if (line.StartsWith("JAVA_VERSION=", StringComparison.Ordinal))
                     {
@@ -559,7 +1224,9 @@ public class MinecraftLauncherService
                 }
             }
         }
-        catch { }
+        catch
+        {
+        }
 
         return 0;
     }
@@ -578,5 +1245,10 @@ public class MinecraftLauncherService
         {
             return 3072;
         }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 }

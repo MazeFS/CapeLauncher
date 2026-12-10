@@ -10,6 +10,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -25,7 +26,7 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly ModManagerService _modManagerService = new();
     private readonly AuthService _authService;
-    private readonly HttpClient _httpClient = new();
+    private readonly HttpClient _httpClient;
     private readonly string _gamePath;
     private readonly string _settingsFilePath;
     private readonly string _versionsFilePath;
@@ -38,21 +39,20 @@ public partial class MainViewModel : ObservableObject
     private const string BaseReleaseUrl = "https://gitlab.com/MazeFS/capelauncher/-/raw/main";
     private string _discordInviteUrl = "https://discord.gg/capeland";
     private string _minecraftVersion = "26.1.2-fabric";
+    private int _requiredJavaMajor = 25;
     private string _launcherDownloadUrl = $"{BaseReleaseUrl}/CapeLandLauncher.exe";
 
     private string[] _coreUrls =
     {
-        "https://drive.usercontent.google.com/download?id=10KWimtNk6GApfQ6P4Lfp1rBOtUn2Dv32&export=download&confirm=t",
-        "https://drive.google.com/uc?export=download&confirm=t&id=10KWimtNk6GApfQ6P4Lfp1rBOtUn2Dv32"
+        "https://drive.usercontent.google.com/download?id=1gx2OxR0wyMvj0TuigreXBo5VbGhN9IQH&export=download&confirm=t",
+        "https://drive.google.com/uc?export=download&confirm=t&id=1gx2OxR0wyMvj0TuigreXBo5VbGhN9IQH"
     };
-    private string[] _customSkinLoaderUrls = { $"{BaseReleaseUrl}/customskinloader.zip" };
     private string[] _modpackUrls = { $"{BaseReleaseUrl}/required_mods.zip" };
     private string[] _visualUrls = { $"{BaseReleaseUrl}/visual_mods.zip" };
     private string[] _emotesUrls = { $"{BaseReleaseUrl}/emotes.zip" };
     private string[] _shadersUrls = { $"{BaseReleaseUrl}/shaderpacks.zip" };
     private string[] _resourcesUrls = { $"{BaseReleaseUrl}/resourcepacks.zip" };
 
-    // Авторизация и профиль
     public bool IsMainSkinActive => IsAuthenticated && !IsProfileOpen && !IsSettingsOpen;
     [ObservableProperty] private bool _isAuthenticated;
     [ObservableProperty] private bool _isAuthChecking = true;
@@ -67,7 +67,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private byte[]? _playerSkinBytes;
     [ObservableProperty] private byte[]? _playerCapeBytes;
 
-    // Модальные окна (Профиль и Настройки)
     [ObservableProperty] private bool _isProfileOpen;
     [ObservableProperty] private bool _isSettingsOpen;
     [ObservableProperty] private bool _isSavingProfile;
@@ -81,24 +80,18 @@ public partial class MainViewModel : ObservableObject
 
     public bool IsOverlayOpen => IsProfileOpen || IsSettingsOpen;
 
-    // Онлайн и правое окно
     [ObservableProperty] private string _onlineCountText = "0/50";
     [ObservableProperty] private string _serverStateText = "Проверка сервера...";
     [ObservableProperty] private bool _isServerOnline;
     [ObservableProperty] private bool _hasOnlineHeads;
-    [ObservableProperty] private Bitmap? _latestScreenshot;
-    [ObservableProperty] private bool _hasLatestScreenshot;
-    private string? _latestScreenshotPath;
     public ObservableCollection<Bitmap> OnlinePlayerHeads { get; } = new();
 
-    // Масштаб интерфейса и память
     [ObservableProperty] private double _userZoomScale = 1.0;
     [ObservableProperty] private double _effectiveUiScale = 1.0;
     [ObservableProperty] private int _allocatedRamMb = 3072;
     [ObservableProperty] private int _maxSystemRamMb = 8192;
     [ObservableProperty] private bool _closeAfterLaunch = true;
 
-    // Настройки и компоненты
     [ObservableProperty] private string _nickname = string.Empty;
     [ObservableProperty] private bool _includeVisualMods = true;
     [ObservableProperty] private bool _includeShaders = true;
@@ -107,9 +100,7 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private string _serverNews = "Загрузка новостей...";
 
-    // Версии
     [ObservableProperty] private string _currentCoreVersion = "0.0.0";
-    [ObservableProperty] private string _currentCustomSkinLoaderVersion = "0.0.0";
     [ObservableProperty] private string _currentModpackVersion = "0.0.0";
     [ObservableProperty] private string _currentVisualVersion = "0.0.0";
     [ObservableProperty] private string _currentEmotesVersion = "0.0.0";
@@ -118,7 +109,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _currentLauncherVersion = "1.0.0";
 
     [ObservableProperty] private string _latestCoreVersion = "1.0.0";
-    [ObservableProperty] private string _latestCustomSkinLoaderVersion = "1.0.0";
     [ObservableProperty] private string _latestModpackVersion = "1.0.0";
     [ObservableProperty] private string _latestVisualVersion = "1.0.0";
     [ObservableProperty] private string _latestEmotesVersion = "1.0.0";
@@ -127,7 +117,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _latestLauncherVersion = "1.0.0";
 
     [ObservableProperty] private bool _isCoreUpdateAvailable;
-    [ObservableProperty] private bool _isCustomSkinLoaderUpdateAvailable;
     [ObservableProperty] private bool _isModpackUpdateAvailable;
     [ObservableProperty] private bool _isVisualUpdateAvailable;
     [ObservableProperty] private bool _isEmotesUpdateAvailable;
@@ -161,6 +150,17 @@ public partial class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AutomaticDecompression = DecompressionMethods.All
+        };
+
+        _httpClient = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(15)
+        };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
 
@@ -174,7 +174,6 @@ public partial class MainViewModel : ObservableObject
         _isInitializing = false;
 
         LoadBackgroundImage();
-        LoadLatestScreenshot();
         CheckIfGameDownloaded();
 
         _ = RestoreSessionAndStatusAsync();
@@ -205,16 +204,19 @@ public partial class MainViewModel : ObservableObject
     }
 
     partial void OnIsAuthenticatedChanged(bool value) => OnPropertyChanged(nameof(IsMainSkinActive));
+
     partial void OnIsProfileOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(IsOverlayOpen));
         OnPropertyChanged(nameof(IsMainSkinActive));
     }
+
     partial void OnIsSettingsOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(IsOverlayOpen));
         OnPropertyChanged(nameof(IsMainSkinActive));
     }
+
     partial void OnIncludeVisualModsChanged(bool value) { if (!_isInitializing) { SaveSettings(); CheckIfGameDownloaded(); } }
     partial void OnIncludeShadersChanged(bool value) { if (!_isInitializing) { SaveSettings(); CheckIfGameDownloaded(); } }
     partial void OnIncludeResourcePacksChanged(bool value) { if (!_isInitializing) { SaveSettings(); CheckIfGameDownloaded(); } }
@@ -222,8 +224,6 @@ public partial class MainViewModel : ObservableObject
     partial void OnAllocatedRamMbChanged(int value) { if (!_isInitializing) SaveSettings(); }
     partial void OnCloseAfterLaunchChanged(bool value) { if (!_isInitializing) SaveSettings(); }
     partial void OnUserZoomScaleChanged(double value) { if (!_isInitializing) SaveSettings(); }
-
-    #region АВТОРИЗАЦИЯ, ПРОФИЛЬ, НАСТРОЙКИ И СТАТУС СЕРВЕРА
 
     private async Task RestoreSessionAndStatusAsync()
     {
@@ -254,10 +254,11 @@ public partial class MainViewModel : ObservableObject
 
     private async Task PollServerStatusLoopAsync()
     {
-        while (true)
+        await FetchServerStatusAsync();
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(25));
+        while (await timer.WaitForNextTickAsync())
         {
             await FetchServerStatusAsync();
-            await Task.Delay(TimeSpan.FromSeconds(25));
         }
     }
 
@@ -284,12 +285,22 @@ public partial class MainViewModel : ObservableObject
                 }
             }
 
-            var heads = new List<Bitmap>();
-            foreach (string name in names.Take(16))
+            using var gate = new SemaphoreSlim(6);
+            var headTasks = names.Take(16).Select(async name =>
             {
-                var bmp = await _authService.FetchPlayerHeadBitmapAsync(name);
-                if (bmp != null) heads.Add(bmp);
-            }
+                await gate.WaitAsync(cts.Token);
+                try
+                {
+                    return await _authService.FetchPlayerHeadBitmapAsync(name);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+
+            Bitmap?[] fetchedHeads = await Task.WhenAll(headTasks);
+            var validHeads = fetchedHeads.Where(b => b != null).Cast<Bitmap>().ToList();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -297,10 +308,18 @@ public partial class MainViewModel : ObservableObject
                 OnlineCountText = $"{players}/{max}";
                 ServerStateText = online ? "Сервер онлайн" : "Технический перерыв";
 
+                var oldHeads = OnlinePlayerHeads.ToList();
                 OnlinePlayerHeads.Clear();
-                foreach (var head in heads)
+                foreach (var head in validHeads)
+                {
                     OnlinePlayerHeads.Add(head);
+                }
                 HasOnlineHeads = OnlinePlayerHeads.Count > 0;
+
+                foreach (var old in oldHeads)
+                {
+                    old.Dispose();
+                }
             });
         }
         catch
@@ -490,65 +509,27 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenDiscord() => OpenUrl(_discordInviteUrl);
 
-    [RelayCommand]
-    private void OpenLatestScreenshot()
-    {
-        if (!string.IsNullOrEmpty(_latestScreenshotPath) && File.Exists(_latestScreenshotPath))
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo { FileName = _latestScreenshotPath, UseShellExecute = true });
-                return;
-            }
-            catch { }
-        }
-        GamePathService.OpenFolder(Path.Combine(_gamePath, "screenshots"));
-    }
-
     private static void OpenUrl(string url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-        }
-        catch { }
-    }
-
-    private void LoadLatestScreenshot()
-    {
-        try
-        {
-            string screenshotsDir = Path.Combine(_gamePath, "screenshots");
-            if (!Directory.Exists(screenshotsDir))
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                HasLatestScreenshot = false;
-                return;
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
             }
-
-            var latestFile = Directory.GetFiles(screenshotsDir, "*.png")
-                .OrderByDescending(File.GetLastWriteTimeUtc)
-                .FirstOrDefault();
-
-            if (latestFile == null)
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             {
-                HasLatestScreenshot = false;
-                return;
+                Process.Start(new ProcessStartInfo { FileName = "open", ArgumentList = { url }, UseShellExecute = false });
             }
-
-            _latestScreenshotPath = latestFile;
-            using var fs = File.OpenRead(latestFile);
-            LatestScreenshot = new Bitmap(fs);
-            HasLatestScreenshot = true;
+            else
+            {
+                Process.Start(new ProcessStartInfo { FileName = "xdg-open", ArgumentList = { url }, UseShellExecute = false });
+            }
         }
         catch
         {
-            HasLatestScreenshot = false;
         }
     }
-
-    #endregion
-
-    #region ПРОВЕРКА ОБНОВЛЕНИЙ И НАСТРОЙКИ
 
     private async Task CheckForUpdatesAndNewsAsync()
     {
@@ -570,7 +551,6 @@ public partial class MainViewModel : ObservableObject
 
             string? remoteLauncher = ReadStringProperty(root, "launcher") ?? ReadStringProperty(root, "launcher_version");
             string? remoteCore = ReadStringProperty(root, "core");
-            string? remoteCsl = ReadStringProperty(root, "customskinloader");
             string? remoteModpack = ReadStringProperty(root, "modpack");
             string? remoteVisual = ReadStringProperty(root, "visual");
             string? remoteEmotes = ReadStringProperty(root, "emotes");
@@ -578,14 +558,21 @@ public partial class MainViewModel : ObservableObject
             string? remoteResources = ReadStringProperty(root, "resources");
 
             string mcVersion = _minecraftVersion;
+            int javaMajor = _requiredJavaMajor;
             if (root.TryGetProperty("minecraft", out var mcObj) && mcObj.ValueKind == JsonValueKind.Object)
+            {
                 mcVersion = ReadStringProperty(mcObj, "version") ?? mcVersion;
+                if (mcObj.TryGetProperty("java_major", out var javaProp) && javaProp.TryGetInt32(out int parsedJava) && parsedJava >= 8)
+                {
+                    javaMajor = parsedJava;
+                }
+            }
 
             string launcherUrl = ResolveOsLauncherUrl(root);
             _minecraftVersion = mcVersion;
+            _requiredJavaMajor = javaMajor;
             _launcherDownloadUrl = launcherUrl;
             _coreUrls = ReadUrlArray(root, "core", _coreUrls);
-            _customSkinLoaderUrls = ReadUrlArray(root, "customskinloader", _customSkinLoaderUrls);
             _modpackUrls = ReadUrlArray(root, "modpack", _modpackUrls);
             _visualUrls = ReadUrlArray(root, "visual", _visualUrls);
             _emotesUrls = ReadUrlArray(root, "emotes", _emotesUrls);
@@ -610,12 +597,6 @@ public partial class MainViewModel : ObservableObject
                 {
                     LatestCoreVersion = remoteCore;
                     IsCoreUpdateAvailable = CurrentCoreVersion != "0.0.0" && IsRemoteNewer(CurrentCoreVersion, remoteCore);
-                }
-
-                if (!string.IsNullOrEmpty(remoteCsl))
-                {
-                    LatestCustomSkinLoaderVersion = remoteCsl;
-                    IsCustomSkinLoaderUpdateAvailable = IsRemoteNewer(CurrentCustomSkinLoaderVersion, remoteCsl);
                 }
 
                 if (!string.IsNullOrEmpty(remoteModpack))
@@ -661,6 +642,7 @@ public partial class MainViewModel : ObservableObject
             CheckIfGameDownloaded();
         }
     }
+
     private static string FormatMonochromeNews(string raw)
     {
         return raw
@@ -671,6 +653,7 @@ public partial class MainViewModel : ObservableObject
             .Replace("🌐", "◈").Replace("❤️", "♦").Replace("❤", "♦")
             .Replace("\uFE0F", "");
     }
+
     private string ResolveOsLauncherUrl(JsonElement root)
     {
         if (root.TryGetProperty("downloads", out var downloads) &&
@@ -757,7 +740,10 @@ public partial class MainViewModel : ObservableObject
                 BgImage = new Bitmap(stream);
             }
         }
-        catch { BgImage = null; }
+        catch
+        {
+            BgImage = null;
+        }
     }
 
     private bool HasCoreFilesOnDisk()
@@ -769,12 +755,6 @@ public partial class MainViewModel : ObservableObject
         return Directory.Exists(versionsFolder) && Directory.GetFiles(versionsFolder, "*.jar", SearchOption.AllDirectories).Length > 0 &&
                Directory.Exists(librariesFolder) && Directory.GetFiles(librariesFolder, "*.jar", SearchOption.AllDirectories).Length > 0 &&
                Directory.Exists(assetsFolder) && Directory.GetDirectories(assetsFolder).Length > 0;
-    }
-
-    private bool HasCustomSkinLoaderOnDisk()
-    {
-        string cslDir = Path.Combine(_gamePath, "CustomSkinLoader");
-        return Directory.Exists(cslDir) && Directory.GetFiles(cslDir, "*.*", SearchOption.AllDirectories).Length > 0;
     }
 
     private void CheckIfGameDownloaded(bool updateStatus = true)
@@ -790,7 +770,6 @@ public partial class MainViewModel : ObservableObject
 
                 bool hasCore = HasCoreFilesOnDisk();
                 bool hasMods = Directory.Exists(modsFolder) && Directory.GetFiles(modsFolder, "*.jar", SearchOption.TopDirectoryOnly).Length > 0;
-                bool hasCsl = HasCustomSkinLoaderOnDisk();
 
                 IsGameDownloaded = hasCore && hasMods;
 
@@ -800,14 +779,12 @@ public partial class MainViewModel : ObservableObject
                 IsEmotesDownloaded = Directory.Exists(emotesFolder) && Directory.GetFiles(emotesFolder, "*", SearchOption.AllDirectories).Length > 0;
 
                 bool hasPendingDownloads = !IsGameDownloaded ||
-                                           !hasCsl ||
                                            (IncludeVisualMods && !IsVisualModsDownloaded) ||
                                            (IncludeShaders && !IsShadersDownloaded) ||
                                            (IncludeResourcePacks && !IsResourcePacksDownloaded) ||
                                            (IncludeEmotes && !IsEmotesDownloaded);
 
                 bool hasPendingUpdates = IsCoreUpdateAvailable ||
-                                         IsCustomSkinLoaderUpdateAvailable ||
                                          IsModpackUpdateAvailable ||
                                          (IncludeVisualMods && IsVisualUpdateAvailable) ||
                                          (IncludeShaders && IsShadersUpdateAvailable) ||
@@ -816,18 +793,30 @@ public partial class MainViewModel : ObservableObject
 
                 HasMissingComponents = hasPendingDownloads || hasPendingUpdates;
 
-                if (IsLauncherUpdateAvailable) PlayButtonText = "Обновить лаунчер";
+                bool canAutoUpdateLauncher = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && IsLauncherUpdateAvailable;
+
+                if (canAutoUpdateLauncher) PlayButtonText = "Обновить лаунчер";
                 else if (hasPendingUpdates) PlayButtonText = "Обновить сборку";
                 else if (!IsGameDownloaded) PlayButtonText = "Скачать и Играть";
                 else PlayButtonText = hasPendingDownloads ? "Докачать и играть" : "Начать игру";
 
-                if (updateStatus && IsGameDownloaded && !hasPendingUpdates && !IsLauncherUpdateAvailable && hasCsl)
+                if (updateStatus)
                 {
-                    StatusText = "Сборка готова к запуску";
-                    StatusTextColor = "#D4D4D8";
+                    if (IsLauncherUpdateAvailable && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    {
+                        StatusText = $"Доступно обновление лаунчера v{LatestLauncherVersion} на capeland.ru";
+                        StatusTextColor = "#E4E4E7";
+                    }
+                    else if (IsGameDownloaded && !hasPendingUpdates && !canAutoUpdateLauncher)
+                    {
+                        StatusText = "Сборка готова к запуску";
+                        StatusTextColor = "#D4D4D8";
+                    }
                 }
             }
-            catch { }
+            catch
+            {
+            }
         });
     }
 
@@ -847,7 +836,6 @@ public partial class MainViewModel : ObservableObject
                 using var vDoc = JsonDocument.Parse(File.ReadAllText(_versionsFilePath));
                 var vRoot = vDoc.RootElement;
                 CurrentCoreVersion = ReadStringProperty(vRoot, "Core") ?? "0.0.0";
-                CurrentCustomSkinLoaderVersion = ReadStringProperty(vRoot, "CustomSkinLoader") ?? "0.0.0";
                 CurrentModpackVersion = ReadStringProperty(vRoot, "Modpack") ?? "0.0.0";
                 CurrentVisualVersion = ReadStringProperty(vRoot, "Visual") ?? "0.0.0";
                 CurrentEmotesVersion = ReadStringProperty(vRoot, "Emotes") ?? "0.0.0";
@@ -862,12 +850,10 @@ public partial class MainViewModel : ObservableObject
                 CurrentShadersVersion = ReadLegacyTxtVersion("shaders_local_version.txt");
                 CurrentResourcesVersion = ReadLegacyTxtVersion("resources_local_version.txt");
                 CurrentCoreVersion = HasCoreFilesOnDisk() ? "1.0.0" : "0.0.0";
-                CurrentCustomSkinLoaderVersion = "0.0.0";
                 SaveInstalledVersions();
             }
 
             if (!HasCoreFilesOnDisk()) CurrentCoreVersion = "0.0.0";
-            if (!HasCustomSkinLoaderOnDisk()) CurrentCustomSkinLoaderVersion = "0.0.0";
 
             if (File.Exists(_settingsFilePath))
             {
@@ -885,7 +871,9 @@ public partial class MainViewModel : ObservableObject
                     UserZoomScale = Math.Clamp(zoom.GetDouble(), 0.75, 1.45);
             }
         }
-        catch { }
+        catch
+        {
+        }
     }
 
     private string ReadLegacyTxtVersion(string fileName)
@@ -902,7 +890,6 @@ public partial class MainViewModel : ObservableObject
             var versions = new
             {
                 Core = CurrentCoreVersion,
-                CustomSkinLoader = CurrentCustomSkinLoaderVersion,
                 Modpack = CurrentModpackVersion,
                 Visual = CurrentVisualVersion,
                 Emotes = CurrentEmotesVersion,
@@ -916,7 +903,9 @@ public partial class MainViewModel : ObservableObject
             File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
             File.Move(tmpPath, _versionsFilePath, overwrite: true);
         }
-        catch { }
+        catch
+        {
+        }
     }
 
     private void SaveSettings()
@@ -941,12 +930,10 @@ public partial class MainViewModel : ObservableObject
             File.Move(tmpPath, _settingsFilePath, overwrite: true);
             SaveInstalledVersions();
         }
-        catch { }
+        catch
+        {
+        }
     }
-
-    #endregion
-
-    #region ОЧИСТКА
 
     [RelayCommand]
     private void OpenGameFolder() => GamePathService.OpenFolder(_gamePath);
@@ -961,7 +948,7 @@ public partial class MainViewModel : ObservableObject
 
             if (File.Exists(listFile) && Directory.Exists(modsFolder))
             {
-                foreach (var fileName in File.ReadAllLines(listFile))
+                foreach (string fileName in File.ReadAllLines(listFile))
                 {
                     if (string.IsNullOrWhiteSpace(fileName)) continue;
                     string target = Path.Combine(modsFolder, fileName.Trim());
@@ -1043,13 +1030,13 @@ public partial class MainViewModel : ObservableObject
         {
             if (Directory.Exists(_gamePath))
             {
-                foreach (var dir in Directory.GetDirectories(_gamePath))
+                foreach (string dir in Directory.GetDirectories(_gamePath))
                 {
                     if (Path.GetFileName(dir).Equals("cache", StringComparison.OrdinalIgnoreCase)) continue;
                     SafeDeleteDirectory(dir);
                 }
 
-                foreach (var file in Directory.GetFiles(_gamePath))
+                foreach (string file in Directory.GetFiles(_gamePath))
                 {
                     string name = Path.GetFileName(file);
                     if (name.Equals("auth_session.dat", StringComparison.OrdinalIgnoreCase) ||
@@ -1061,7 +1048,6 @@ public partial class MainViewModel : ObservableObject
             }
 
             CurrentCoreVersion = "0.0.0";
-            CurrentCustomSkinLoaderVersion = "0.0.0";
             CurrentModpackVersion = "0.0.0";
             CurrentVisualVersion = "0.0.0";
             CurrentEmotesVersion = "0.0.0";
@@ -1082,7 +1068,7 @@ public partial class MainViewModel : ObservableObject
     private static void SafeDeleteDirectory(string targetDir)
     {
         if (!Directory.Exists(targetDir)) return;
-        foreach (var file in Directory.GetFiles(targetDir, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.GetFiles(targetDir, "*", SearchOption.AllDirectories))
             try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
 
         for (int i = 0; i < 3; i++)
@@ -1095,19 +1081,15 @@ public partial class MainViewModel : ObservableObject
     private static void FlattenArchivesSafely(string targetDir, string searchPattern)
     {
         if (!Directory.Exists(targetDir)) return;
-        foreach (var subDir in Directory.GetDirectories(targetDir))
+        foreach (string subDir in Directory.GetDirectories(targetDir))
         {
-            foreach (var file in Directory.GetFiles(subDir, searchPattern, SearchOption.AllDirectories))
+            foreach (string file in Directory.GetFiles(subDir, searchPattern, SearchOption.AllDirectories))
             {
                 try { File.Move(file, Path.Combine(targetDir, Path.GetFileName(file)), overwrite: true); } catch { }
             }
             try { if (!Directory.EnumerateFileSystemEntries(subDir).Any()) Directory.Delete(subDir, false); } catch { }
         }
     }
-
-    #endregion
-
-    #region ЗАГРУЗКА И ЗАПУСК
 
     [RelayCommand]
     private async Task DownloadAndPlayAsync()
@@ -1141,14 +1123,13 @@ public partial class MainViewModel : ObservableObject
                 await CheckForUpdatesAndNewsAsync();
             }
 
-            if (IsLauncherUpdateAvailable)
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && IsLauncherUpdateAvailable)
             {
                 await PerformLauncherUpdateAsync();
                 return;
             }
 
             string modsFolder = Path.Combine(_gamePath, "mods");
-            string cslFolder = Path.Combine(_gamePath, "CustomSkinLoader");
             string shadersFolder = Path.Combine(_gamePath, "shaderpacks");
             string resourcePacksFolder = Path.Combine(_gamePath, "resourcepacks");
             string emotesFolder = Path.Combine(_gamePath, "emotes");
@@ -1165,7 +1146,7 @@ public partial class MainViewModel : ObservableObject
 
                 var coreProgress = new Progress<(double Percent, string Status)>(p =>
                 {
-                    ProgressValue = p.Percent * 0.25;
+                    ProgressValue = p.Percent * 0.28;
                     StatusText = $"Ядро: {p.Status}";
                 });
 
@@ -1187,7 +1168,7 @@ public partial class MainViewModel : ObservableObject
             {
                 var reqProgress = new Progress<(double Percent, string Status)>(p =>
                 {
-                    ProgressValue = 25 + (p.Percent * 0.15);
+                    ProgressValue = 28 + (p.Percent * 0.16);
                     StatusText = $"Обязательные моды: {p.Status}";
                 });
 
@@ -1200,34 +1181,12 @@ public partial class MainViewModel : ObservableObject
                 SaveInstalledVersions();
             }
 
-            if (!HasCustomSkinLoaderOnDisk() || IsCustomSkinLoaderUpdateAvailable)
-            {
-                var cslProgress = new Progress<(double Percent, string Status)>(p =>
-                {
-                    ProgressValue = 40 + (p.Percent * 0.08);
-                    StatusText = $"CustomSkinLoader: {p.Status}";
-                });
-
-                if (IsCustomSkinLoaderUpdateAvailable && Directory.Exists(cslFolder))
-                {
-                    foreach (var file in Directory.GetFiles(cslFolder))
-                        try { File.Delete(file); } catch { }
-                    SafeDeleteDirectory(Path.Combine(cslFolder, "ExtraList"));
-                }
-
-                await _modManagerService.DownloadAndExtractPackAsync(_customSkinLoaderUrls, cslFolder, cslProgress);
-
-                CurrentCustomSkinLoaderVersion = LatestCustomSkinLoaderVersion;
-                IsCustomSkinLoaderUpdateAvailable = false;
-                SaveInstalledVersions();
-            }
-
             string visualListPath = Path.Combine(_gamePath, "visual_mods_list.txt");
             if (IncludeVisualMods && (!File.Exists(visualListPath) || IsVisualUpdateAvailable))
             {
                 var progress = new Progress<(double Percent, string Status)>(p =>
                 {
-                    ProgressValue = 48 + (p.Percent * 0.12);
+                    ProgressValue = 44 + (p.Percent * 0.14);
                     StatusText = $"Визуальные моды: {p.Status}";
                 });
 
@@ -1244,7 +1203,7 @@ public partial class MainViewModel : ObservableObject
             {
                 var progress = new Progress<(double Percent, string Status)>(p =>
                 {
-                    ProgressValue = 60 + (p.Percent * 0.10);
+                    ProgressValue = 58 + (p.Percent * 0.10);
                     StatusText = $"Эмоции: {p.Status}";
                 });
 
@@ -1260,7 +1219,7 @@ public partial class MainViewModel : ObservableObject
             {
                 var progress = new Progress<(double Percent, string Status)>(p =>
                 {
-                    ProgressValue = 70 + (p.Percent * 0.10);
+                    ProgressValue = 68 + (p.Percent * 0.11);
                     StatusText = $"Шейдеры: {p.Status}";
                 });
 
@@ -1277,7 +1236,7 @@ public partial class MainViewModel : ObservableObject
             {
                 var progress = new Progress<(double Percent, string Status)>(p =>
                 {
-                    ProgressValue = 80 + (p.Percent * 0.10);
+                    ProgressValue = 79 + (p.Percent * 0.11);
                     StatusText = $"Текстуры: {p.Status}";
                 });
 
@@ -1306,17 +1265,18 @@ public partial class MainViewModel : ObservableObject
                 var javaProgress = new Progress<(double Percent, string Status)>(p =>
                 {
                     ProgressValue = 90 + (p.Percent * 0.05);
-                    StatusText = $"Загрузка Java 25 (один раз): {p.Status}";
+                    StatusText = $"Загрузка Java {_requiredJavaMajor} (один раз): {p.Status}";
                 });
 
-                string java25Url = $"https://api.adoptium.net/v3/binary/latest/25/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
-                await _modManagerService.DownloadAndExtractPackAsync(java25Url, runtimeDir, javaProgress);
+                string javaUrl = $"https://api.adoptium.net/v3/binary/latest/{_requiredJavaMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
+                await _modManagerService.DownloadAndExtractPackAsync(javaUrl, runtimeDir, javaProgress);
+                ModManagerService.EnsureRuntimeUnixPermissions(runtimeDir);
             }
 
             SaveSettings();
 
             StatusText = "Запуск Minecraft Fabric...";
-            var launcherService = new MinecraftLauncherService(_gamePath);
+            var launcherService = new MinecraftLauncherService(_gamePath, _modManagerService);
             await launcherService.LaunchAsync(cleanNick, _minecraftVersion, autoConnect: true, AllocatedRamMb, (status, percent) =>
             {
                 Dispatcher.UIThread.Post(() =>
@@ -1324,7 +1284,7 @@ public partial class MainViewModel : ObservableObject
                     StatusText = status;
                     ProgressValue = 95 + (percent * 0.05);
                 });
-            });
+            }, _requiredJavaMajor);
 
             if (CloseAfterLaunch)
             {
@@ -1374,7 +1334,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             await _modManagerService.DownloadAndExtractPackAsync(urls, tempDir, progress);
-            var newJars = Directory.Exists(tempDir)
+            string[] newJars = Directory.Exists(tempDir)
                 ? Directory.GetFiles(tempDir, "*.jar", SearchOption.AllDirectories)
                 : Array.Empty<string>();
 
@@ -1385,7 +1345,7 @@ public partial class MainViewModel : ObservableObject
 
             if (File.Exists(manifestFilePath))
             {
-                foreach (var oldFile in File.ReadAllLines(manifestFilePath))
+                foreach (string oldFile in File.ReadAllLines(manifestFilePath))
                 {
                     if (string.IsNullOrWhiteSpace(oldFile)) continue;
                     string oldPath = Path.Combine(modsFolder, oldFile.Trim());
@@ -1401,7 +1361,7 @@ public partial class MainViewModel : ObservableObject
             }
 
             var installedNames = new List<string>();
-            foreach (var jar in newJars)
+            foreach (string jar in newJars)
             {
                 string fileName = Path.GetFileName(jar);
                 File.Move(jar, Path.Combine(modsFolder, fileName), overwrite: true);
@@ -1418,19 +1378,19 @@ public partial class MainViewModel : ObservableObject
 
     private void UnwrapNestedCoreFolders()
     {
-        foreach (var nestedName in new[] { "game_core", "clean_mc" })
+        foreach (string nestedName in new[] { "game_core", "clean_mc" })
         {
             string nestedCore = Path.Combine(_gamePath, nestedName);
             if (!Directory.Exists(nestedCore)) continue;
 
-            foreach (var dir in Directory.GetDirectories(nestedCore))
+            foreach (string dir in Directory.GetDirectories(nestedCore))
             {
                 string destDir = Path.Combine(_gamePath, Path.GetFileName(dir));
                 if (Directory.Exists(destDir)) SafeDeleteDirectory(destDir);
                 Directory.Move(dir, destDir);
             }
 
-            foreach (var file in Directory.GetFiles(nestedCore))
+            foreach (string file in Directory.GetFiles(nestedCore))
             {
                 File.Copy(file, Path.Combine(_gamePath, Path.GetFileName(file)), overwrite: true);
                 File.Delete(file);
@@ -1448,9 +1408,6 @@ public partial class MainViewModel : ObservableObject
             CheckIfGameDownloaded();
             return;
         }
-
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            throw new Exception($"Вышла новая версия лаунчера v{LatestLauncherVersion}. Скачайте обновление на capeland.ru.");
 
         var updateProgress = new Progress<(double Percent, string Status)>(p =>
         {
@@ -1510,11 +1467,11 @@ del ""%~f0""
         string resourcePacksFolder = Path.Combine(gamePath, "resourcepacks");
         if (!Directory.Exists(resourcePacksFolder)) return;
 
-        var zipFiles = Directory.GetFiles(resourcePacksFolder, "*.zip");
+        string[] zipFiles = Directory.GetFiles(resourcePacksFolder, "*.zip");
         if (zipFiles.Length == 0) return;
 
         var packList = new List<string> { "\"vanilla\"" };
-        foreach (var file in zipFiles) packList.Add($"\"file/{Path.GetFileName(file)}\"");
+        foreach (string file in zipFiles) packList.Add($"\"file/{Path.GetFileName(file)}\"");
         string packEntry = $"[{string.Join(",", packList)}]";
 
         try
@@ -1533,8 +1490,8 @@ del ""%~f0""
             if (!updated) lines.Add($"resourcePacks:{packEntry}");
             File.WriteAllLines(optionsPath, lines, new UTF8Encoding(false));
         }
-        catch { }
+        catch
+        {
+        }
     }
-
-    #endregion
 }

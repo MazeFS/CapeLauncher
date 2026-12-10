@@ -1,4 +1,5 @@
-﻿using System;
+﻿#nullable enable
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -27,37 +28,46 @@ public static class GamePathService
 
     public static void OpenFolder(string path)
     {
-        if (!Directory.Exists(path))
+        try
         {
-            Directory.CreateDirectory(path);
-        }
+            if (!Directory.Exists(path))
+            {
+                Directory.CreateDirectory(path);
+            }
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            Process.Start(new ProcessStartInfo
+            ProcessStartInfo startInfo;
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                FileName = "explorer.exe",
-                ArgumentList = { path },
-                UseShellExecute = false
-            });
+                startInfo = new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    ArgumentList = { path },
+                    UseShellExecute = false
+                };
+            }
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            {
+                startInfo = new ProcessStartInfo
+                {
+                    FileName = "open",
+                    ArgumentList = { path },
+                    UseShellExecute = false
+                };
+            }
+            else
+            {
+                startInfo = new ProcessStartInfo
+                {
+                    FileName = "xdg-open",
+                    ArgumentList = { path },
+                    UseShellExecute = false
+                };
+            }
+
+            using var process = Process.Start(startInfo);
         }
-        else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        catch
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "open",
-                ArgumentList = { path },
-                UseShellExecute = false
-            });
-        }
-        else
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "xdg-open",
-                ArgumentList = { path },
-                UseShellExecute = false
-            });
         }
     }
 }

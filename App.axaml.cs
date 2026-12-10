@@ -1,3 +1,4 @@
+#nullable enable
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -15,23 +16,21 @@ public partial class App : Application
 
     public override async void OnFrameworkInitializationCompleted()
     {
+        base.OnFrameworkInitializationCompleted();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // 1. Показываем круглую заставку при запуске
             var splash = new SplashWindow();
             desktop.MainWindow = splash;
             splash.Show();
 
-            // Задержка 1.2 секунды для показа круглого окна
-            await Task.Delay(1200);
-
-            // 2. Открываем главное окно и закрываем заставку
+            var delayTask = Task.Delay(1100);
             var mainWin = new MainWindow();
+            await delayTask;
+
             desktop.MainWindow = mainWin;
             mainWin.Show();
             splash.Close();
         }
-
-        base.OnFrameworkInitializationCompleted();
     }
 }

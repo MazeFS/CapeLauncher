@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using System;
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
@@ -11,25 +12,24 @@ using System.Threading.Tasks;
 
 namespace CapeLandLauncher.Services;
 
-public class ModManagerService
+public sealed class ModManagerService
 {
     private readonly HttpClient _httpClient;
 
     public ModManagerService()
     {
-        var cookieContainer = new CookieContainer();
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = true,
-            CookieContainer = cookieContainer,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+            CookieContainer = new CookieContainer(),
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
             ConnectTimeout = TimeSpan.FromSeconds(15),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            MaxConnectionsPerServer = 8
         };
 
         _httpClient = new HttpClient(handler)
         {
-            // Общий таймаут бесконечный; зависания контролируются через таймаут чтения (30 сек без данных)
             Timeout = Timeout.InfiniteTimeSpan
         };
 
@@ -39,7 +39,8 @@ public class ModManagerService
 
     private async Task<HttpResponseMessage> GetWithRetryAsync(
         string url,
-        IProgress<(double Percent, string Status)>? progress = null)
+        IProgress<(double Percent, string Status)>? progress,
+        CancellationToken cancellationToken)
     {
         const int maxAttempts = 3;
         HttpStatusCode? lastStatus = null;
@@ -47,7 +48,11 @@ public class ModManagerService
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            connectCts.CancelAfter(TimeSpan.FromSeconds(25));
+
             progress?.Report((0, attempt == 1
                 ? "Подключение к серверу..."
                 : $"Повторная попытка ({attempt}/{maxAttempts})..."));
@@ -55,8 +60,8 @@ public class ModManagerService
             HttpResponseMessage? response = null;
             try
             {
-                var request = new HttpRequestMessage(HttpMethod.Get, url);
-                response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, connectCts.Token);
 
                 if (response.IsSuccessStatusCode)
                 {
@@ -66,7 +71,6 @@ public class ModManagerService
                 lastStatus = response.StatusCode;
                 int code = (int)response.StatusCode;
 
-                // Постоянные ошибки клиента — повторять бессмысленно
                 if (code is 400 or 401 or 403 or 404 or 410)
                 {
                     response.Dispose();
@@ -84,22 +88,28 @@ public class ModManagerService
 
                 if (attempt < maxAttempts)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(delaySeconds));
+                    await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 response?.Dispose();
                 lastError = "превышено время ожидания ответа";
                 progress?.Report((0, "Сервер долго не отвечает, переподключение..."));
-                if (attempt < maxAttempts) await Task.Delay(2000);
+                if (attempt < maxAttempts)
+                {
+                    await Task.Delay(2000, cancellationToken);
+                }
             }
             catch (HttpRequestException ex)
             {
                 response?.Dispose();
                 lastError = ex.Message;
                 progress?.Report((0, "Ошибка сети, повторное подключение..."));
-                if (attempt < maxAttempts) await Task.Delay(2000);
+                if (attempt < maxAttempts)
+                {
+                    await Task.Delay(2000, cancellationToken);
+                }
             }
             catch
             {
@@ -116,20 +126,34 @@ public class ModManagerService
         throw new Exception($"Не удалось скачать '{fileName}' ({reason}). Проверьте интернет или ссылку.");
     }
 
-    public async Task DownloadDirectFileAsync(
+    public Task DownloadDirectFileAsync(
         string fileUrl,
         string destinationFolder,
         string outputFileName,
-        IProgress<(double Percent, string Status)>? progress = null)
+        IProgress<(double Percent, string Status)>? progress = null,
+        CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(destinationFolder);
-        string destinationPath = Path.Combine(destinationFolder, outputFileName);
+        return DownloadFileAsync(fileUrl, Path.Combine(destinationFolder, outputFileName), progress, cancellationToken);
+    }
+
+    public async Task DownloadFileAsync(
+        string fileUrl,
+        string destinationPath,
+        IProgress<(double Percent, string Status)>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        string? directory = Path.GetDirectoryName(destinationPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
         string tempPath = destinationPath + ".downloading";
 
         try
         {
-            using var response = await GetWithRetryAsync(fileUrl, progress);
-            await DownloadResponseToFileAsync(response, tempPath, progress);
+            using var response = await GetWithRetryAsync(fileUrl, progress, cancellationToken);
+            await DownloadResponseToFileAsync(response, tempPath, progress, cancellationToken);
             File.Move(tempPath, destinationPath, overwrite: true);
         }
         catch
@@ -142,7 +166,8 @@ public class ModManagerService
     public async Task DownloadAndExtractPackAsync(
         string[] archiveUrls,
         string destinationFolder,
-        IProgress<(double Percent, string Status)>? progress = null)
+        IProgress<(double Percent, string Status)>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         Exception? lastException = null;
 
@@ -152,8 +177,12 @@ public class ModManagerService
 
             try
             {
-                await DownloadAndExtractPackAsync(url, destinationFolder, progress);
+                await DownloadAndExtractPackAsync(url, destinationFolder, progress, cancellationToken);
                 return;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -167,23 +196,24 @@ public class ModManagerService
     public async Task DownloadAndExtractPackAsync(
         string archiveUrl,
         string destinationFolder,
-        IProgress<(double Percent, string Status)>? progress = null)
+        IProgress<(double Percent, string Status)>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(destinationFolder);
         string tempArchivePath = Path.Combine(Path.GetTempPath(), $"capeland_{Guid.NewGuid():N}.tmp");
 
         try
         {
-            using (var response = await GetWithRetryAsync(archiveUrl, progress))
+            using (var response = await GetWithRetryAsync(archiveUrl, progress, cancellationToken))
             {
-                await DownloadResponseToFileAsync(response, tempArchivePath, progress);
+                await DownloadResponseToFileAsync(response, tempArchivePath, progress, cancellationToken);
             }
 
             byte[] magicHeader = new byte[2];
             int bytesRead;
-            using (var checkStream = File.OpenRead(tempArchivePath))
+            await using (var checkStream = File.OpenRead(tempArchivePath))
             {
-                bytesRead = checkStream.Read(magicHeader, 0, 2);
+                bytesRead = await checkStream.ReadAsync(magicHeader.AsMemory(0, 2), cancellationToken);
             }
 
             if (bytesRead < 2)
@@ -191,8 +221,8 @@ public class ModManagerService
                 throw new Exception("Скачанный архив пустой.");
             }
 
-            bool isZip = magicHeader[0] == 0x50 && magicHeader[1] == 0x4B;       // PK
-            bool isGzip = magicHeader[0] == 0x1F && magicHeader[1] == 0x8B;      // .tar.gz
+            bool isZip = magicHeader[0] == 0x50 && magicHeader[1] == 0x4B;
+            bool isGzip = magicHeader[0] == 0x1F && magicHeader[1] == 0x8B;
 
             if (!isZip && !isGzip)
             {
@@ -205,13 +235,15 @@ public class ModManagerService
             {
                 if (isZip)
                 {
-                    ExtractZipSafely(tempArchivePath, destinationFolder, progress);
+                    ExtractZipSafely(tempArchivePath, destinationFolder, progress, cancellationToken);
                 }
                 else
                 {
-                    ExtractTarGzSafely(tempArchivePath, destinationFolder, progress);
+                    ExtractTarGzSafely(tempArchivePath, destinationFolder, progress, cancellationToken);
                 }
-            });
+            }, cancellationToken);
+
+            RemoveMacQuarantine(destinationFolder);
         }
         finally
         {
@@ -219,26 +251,100 @@ public class ModManagerService
         }
     }
 
+    public static void EnsureUnixExecutable(string filePath)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(filePath)) return;
+
+        try
+        {
+            UnixFileMode mode = File.GetUnixFileMode(filePath);
+            UnixFileMode required = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
+            if ((mode & UnixFileMode.UserExecute) == 0)
+            {
+                File.SetUnixFileMode(filePath, mode | required);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    public static void EnsureRuntimeUnixPermissions(string runtimeDirectory)
+    {
+        if (OperatingSystem.IsWindows() || !Directory.Exists(runtimeDirectory)) return;
+
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(runtimeDirectory, "*", SearchOption.AllDirectories))
+            {
+                string fileName = Path.GetFileName(file);
+                string? parentName = Path.GetFileName(Path.GetDirectoryName(file));
+
+                if (string.Equals(parentName, "bin", StringComparison.Ordinal) ||
+                    string.Equals(fileName, "jspawnhelper", StringComparison.Ordinal) ||
+                    fileName.EndsWith(".so", StringComparison.Ordinal) ||
+                    fileName.Contains(".so.", StringComparison.Ordinal) ||
+                    fileName.EndsWith(".dylib", StringComparison.Ordinal))
+                {
+                    EnsureUnixExecutable(file);
+                }
+            }
+
+            RemoveMacQuarantine(runtimeDirectory);
+        }
+        catch
+        {
+        }
+    }
+
+    public static void RemoveMacQuarantine(string targetPath)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "/usr/bin/xattr",
+                ArgumentList = { "-dr", "com.apple.quarantine", targetPath },
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            proc?.WaitForExit(5000);
+        }
+        catch
+        {
+        }
+    }
+
     private static async Task DownloadResponseToFileAsync(
         HttpResponseMessage response,
         string targetPath,
-        IProgress<(double Percent, string Status)>? progress)
+        IProgress<(double Percent, string Status)>? progress,
+        CancellationToken cancellationToken)
     {
-        var totalBytes = response.Content.Headers.ContentLength ?? -1L;
-        using var contentStream = await response.Content.ReadAsStreamAsync();
-        using var fileStream = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
+        long totalBytes = response.Content.Headers.ContentLength ?? -1L;
+        await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var fileStream = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
 
-        var buffer = new byte[65536];
+        byte[] buffer = new byte[65536];
         long totalReadBytes = 0;
         long lastReportTick = 0;
 
         while (true)
         {
-            using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            readCts.CancelAfter(TimeSpan.FromSeconds(30));
+
             int readBytes = await contentStream.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token);
             if (readBytes == 0) break;
 
-            await fileStream.WriteAsync(buffer.AsMemory(0, readBytes));
+            await fileStream.WriteAsync(buffer.AsMemory(0, readBytes), cancellationToken);
             totalReadBytes += readBytes;
 
             long now = Environment.TickCount64;
@@ -261,7 +367,8 @@ public class ModManagerService
     private static void ExtractZipSafely(
         string zipPath,
         string destinationFolder,
-        IProgress<(double Percent, string Status)>? progress)
+        IProgress<(double Percent, string Status)>? progress,
+        CancellationToken cancellationToken)
     {
         using var archive = ZipFile.OpenRead(zipPath);
         string targetBaseDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationFolder));
@@ -277,6 +384,8 @@ public class ModManagerService
 
         foreach (var entry in archive.Entries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             extractedCount++;
             long now = Environment.TickCount64;
             if (now - lastReportTick >= 100 || extractedCount == totalEntries)
@@ -302,20 +411,12 @@ public class ModManagerService
             Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
             entry.ExtractToFile(fullDestinationPath, overwrite: true);
 
-            // Восстанавливаем бит исполнения (+x) на macOS/Linux
             if (!OperatingSystem.IsWindows())
             {
                 int unixMode = (entry.ExternalAttributes >> 16) & 0xFFFF;
-                if ((unixMode & 0b001_000_000) != 0) // 0100 (owner execute)
+                if ((unixMode & 0b001_000_000) != 0)
                 {
-                    try
-                    {
-                        File.SetUnixFileMode(fullDestinationPath,
-                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-                    }
-                    catch { }
+                    EnsureUnixExecutable(fullDestinationPath);
                 }
             }
         }
@@ -324,7 +425,8 @@ public class ModManagerService
     private static void ExtractTarGzSafely(
         string tarGzPath,
         string destinationFolder,
-        IProgress<(double Percent, string Status)>? progress)
+        IProgress<(double Percent, string Status)>? progress,
+        CancellationToken cancellationToken)
     {
         using var fileStream = File.OpenRead(tarGzPath);
         using var gzipStream = new GZipStream(fileStream, CompressionMode.Decompress);
@@ -343,6 +445,8 @@ public class ModManagerService
         TarEntry? entry;
         while ((entry = tarReader.GetNextEntry()) != null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             extractedCount++;
             long now = Environment.TickCount64;
             if (now - lastReportTick >= 100)
@@ -366,13 +470,14 @@ public class ModManagerService
 
             if (entry.EntryType == TarEntryType.SymbolicLink && !OperatingSystem.IsWindows())
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
                 string linkDestDir = Path.GetDirectoryName(fullDestinationPath)!;
-                string resolvedLinkTarget = Path.GetFullPath(Path.Combine(linkDestDir, entry.LinkName));
+                Directory.CreateDirectory(linkDestDir);
 
-                if (resolvedLinkTarget.StartsWith(targetBaseDirWithSep, pathComparison))
+                string resolvedLinkTarget = Path.GetFullPath(Path.Combine(linkDestDir, entry.LinkName));
+                if (resolvedLinkTarget.StartsWith(targetBaseDirWithSep, pathComparison) ||
+                    string.Equals(resolvedLinkTarget, targetBaseDir, pathComparison))
                 {
-                    if (File.Exists(fullDestinationPath)) File.Delete(fullDestinationPath);
+                    DeleteExistingPathOrSymlink(fullDestinationPath);
                     File.CreateSymbolicLink(fullDestinationPath, entry.LinkName);
                 }
                 continue;
@@ -381,6 +486,7 @@ public class ModManagerService
             if (entry.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
+                DeleteExistingPathOrSymlink(fullDestinationPath);
 
                 if (entry.DataStream != null)
                 {
@@ -397,6 +503,35 @@ public class ModManagerService
                     try { File.SetUnixFileMode(fullDestinationPath, entry.Mode); } catch { }
                 }
             }
+        }
+    }
+
+    private static void DeleteExistingPathOrSymlink(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                var dirInfo = new DirectoryInfo(path);
+                if (dirInfo.LinkTarget != null)
+                {
+                    dirInfo.Delete();
+                }
+                else
+                {
+                    Directory.Delete(path, true);
+                }
+                return;
+            }
+
+            var fileInfo = new FileInfo(path);
+            if (fileInfo.Exists || fileInfo.LinkTarget != null)
+            {
+                fileInfo.Delete();
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -420,19 +555,22 @@ public class ModManagerService
         cleanPath = SanitizeRelativePath(cleanPath);
 
         if (!string.IsNullOrEmpty(targetFolderLeaf) &&
-            cleanPath.StartsWith(targetFolderLeaf + Path.DirectorySeparatorChar, pathComparison))
+            cleanPath.StartsWith(targetFolderLeaf + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
         {
             cleanPath = cleanPath[(targetFolderLeaf.Length + 1)..];
         }
 
         if (string.IsNullOrWhiteSpace(cleanPath))
+        {
             return null;
+        }
 
         string fullDestinationPath = Path.GetFullPath(Path.Combine(targetBaseDir, cleanPath));
 
-        // Защита от Zip Slip: путь обязан лежать строго внутри targetBaseDirWithSep
         if (!fullDestinationPath.StartsWith(targetBaseDirWithSep, pathComparison))
+        {
             return null;
+        }
 
         return fullDestinationPath;
     }

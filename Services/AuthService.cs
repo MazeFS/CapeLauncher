@@ -26,7 +26,7 @@ public sealed record UserProfile(
     string Token
 );
 
-public class AuthService
+public sealed class AuthService
 {
     private const string BaseApiUrl = "https://capeland.ru";
     private readonly HttpClient _httpClient;
@@ -45,8 +45,10 @@ public class AuthService
         var handler = new SocketsHttpHandler
         {
             ConnectTimeout = TimeSpan.FromSeconds(8),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             AutomaticDecompression = DecompressionMethods.All
         };
+
         _httpClient = new HttpClient(handler)
         {
             Timeout = TimeSpan.FromSeconds(15)
@@ -60,7 +62,7 @@ public class AuthService
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
             throw new Exception("Введите ник/почту и пароль.");
 
-        var payload = JsonSerializer.Serialize(new
+        string payload = JsonSerializer.Serialize(new
         {
             username = login.Trim(),
             password
@@ -163,27 +165,33 @@ public class AuthService
 
         try
         {
-            byte[] downloadedSkin = await _httpClient.GetByteArrayAsync(profile.SkinUrl);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            byte[] downloadedSkin = await _httpClient.GetByteArrayAsync(profile.SkinUrl, cts.Token);
             if (IsValidPngBytes(downloadedSkin))
             {
                 SaveToCache(_cachedSkinPath, downloadedSkin);
                 skin = downloadedSkin;
             }
         }
-        catch { }
+        catch
+        {
+        }
 
         if (!string.IsNullOrWhiteSpace(profile.CapeUrl))
         {
             try
             {
-                byte[] downloadedCape = await _httpClient.GetByteArrayAsync(profile.CapeUrl);
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                byte[] downloadedCape = await _httpClient.GetByteArrayAsync(profile.CapeUrl, cts.Token);
                 if (IsValidPngBytes(downloadedCape))
                 {
                     SaveToCache(_cachedCapePath, downloadedCape);
                     cape = downloadedCape;
                 }
             }
-            catch { }
+            catch
+            {
+            }
         }
         else
         {
@@ -199,7 +207,7 @@ public class AuthService
         string cleanBio = bio.Replace("<", "").Replace(">", "").Trim();
         if (cleanBio.Length > 250) cleanBio = cleanBio[..250];
 
-        var payload = JsonSerializer.Serialize(new { bio = cleanBio });
+        string payload = JsonSerializer.Serialize(new { bio = cleanBio });
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseApiUrl}/api/profile/bio");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", profile.Token);
         request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
@@ -273,26 +281,29 @@ public class AuthService
         try
         {
             string url = $"{BaseApiUrl}/skins/{Uri.EscapeDataString(username.Trim().ToLowerInvariant())}.png";
-            byte[] pngBytes = await _httpClient.GetByteArrayAsync(url);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            byte[] pngBytes = await _httpClient.GetByteArrayAsync(url, cts.Token);
+
             using var skinBmp = SKBitmap.Decode(pngBytes);
             if (skinBmp == null || skinBmp.Width < 64) return null;
+
+            float s = skinBmp.Width / 64f;
 
             using var surface = SKSurface.Create(new SKImageInfo(32, 32));
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.Transparent);
 
             using var paint = new SKPaint { IsAntialias = false };
-            // Лицо (8,8,8,8) + шлем/волосы (40,8,8,8)
-            canvas.DrawBitmap(skinBmp, new SKRect(8, 8, 16, 16), new SKRect(0, 0, 32, 32), paint);
-            if (skinBmp.Height >= 64)
+            canvas.DrawBitmap(skinBmp, new SKRect(8 * s, 8 * s, 16 * s, 16 * s), new SKRect(0, 0, 32, 32), paint);
+            if (skinBmp.Height >= skinBmp.Width)
             {
-                canvas.DrawBitmap(skinBmp, new SKRect(40, 8, 48, 16), new SKRect(0, 0, 32, 32), paint);
+                canvas.DrawBitmap(skinBmp, new SKRect(40 * s, 8 * s, 48 * s, 16 * s), new SKRect(0, 0, 32, 32), paint);
             }
 
             using var img = surface.Snapshot();
             using var encoded = img.Encode(SKEncodedImageFormat.Png, 100);
-            using var ms = new MemoryStream(encoded.ToArray());
-            return new Bitmap(ms);
+            using var stream = encoded.AsStream();
+            return new Bitmap(stream);
         }
         catch
         {
@@ -342,7 +353,9 @@ public class AuthService
             if (doc.RootElement.TryGetProperty("error", out var err))
                 return err.GetString() ?? $"Ошибка {(int)code}";
         }
-        catch { }
+        catch
+        {
+        }
         return $"Ошибка сервера ({(int)code})";
     }
 
@@ -360,9 +373,13 @@ public class AuthService
         try
         {
             Directory.CreateDirectory(_cacheDir);
-            File.WriteAllBytes(path, data);
+            string tmp = path + ".tmp";
+            File.WriteAllBytes(tmp, data);
+            File.Move(tmp, path, overwrite: true);
         }
-        catch { }
+        catch
+        {
+        }
     }
 
     private static byte[]? ReadFileIfExists(string path)
@@ -380,7 +397,7 @@ public class AuthService
     {
         try
         {
-            var parts = token.Split('.');
+            string[] parts = token.Split('.');
             if (parts.Length != 3) return true;
             string payload = parts[1].Replace('-', '+').Replace('_', '/');
             switch (payload.Length % 4)
@@ -394,7 +411,10 @@ public class AuthService
                 return DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= expProp.GetInt64();
             return false;
         }
-        catch { return true; }
+        catch
+        {
+            return true;
+        }
     }
 
     private static UserProfile ParseUserProfile(JsonElement userObj, string token)
@@ -454,12 +474,17 @@ public class AuthService
             Buffer.BlockCopy(nonce, 0, finalData, 0, 12);
             Buffer.BlockCopy(tag, 0, finalData, 12, 16);
             Buffer.BlockCopy(cipherBytes, 0, finalData, 28, cipherBytes.Length);
-            File.WriteAllBytes(_sessionFilePath, finalData);
 
+            string tmp = _sessionFilePath + ".tmp";
+            File.WriteAllBytes(tmp, finalData);
             if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(_sessionFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+            File.Move(tmp, _sessionFilePath, overwrite: true);
         }
-        catch { }
+        catch
+        {
+        }
     }
 
     private UserProfile? LoadEncryptedSession()
@@ -479,6 +504,9 @@ public class AuthService
             aes.Decrypt(nonce, cipherBytes, tag, plainBytes);
             return JsonSerializer.Deserialize<UserProfile>(Encoding.UTF8.GetString(plainBytes));
         }
-        catch { return null; }
+        catch
+        {
+            return null;
+        }
     }
 }
