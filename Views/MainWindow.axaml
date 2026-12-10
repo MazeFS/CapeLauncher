@@ -1,0 +1,658 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:CapeLandLauncher.ViewModels"
+        xmlns:controls="clr-namespace:CapeLandLauncher.Controls"
+        xmlns:md="https://github.com/whistyun/Markdown.Avalonia"
+        x:Class="CapeLandLauncher.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="CapeLand Launcher"
+        Width="980" Height="620"
+        MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        CanResize="True"
+        ExtendClientAreaToDecorationsHint="False">
+
+	<Design.DataContext>
+		<vm:MainViewModel/>
+	</Design.DataContext>
+
+	<Window.Resources>
+		<FontFamily x:Key="MinecraftFont">avares://CapeLandLauncher/Assets/MinecraftRus.ttf#Minecraft Rus</FontFamily>
+		<StreamGeometry x:Key="SteppedButtonShape">
+			M 14,0 H 226 V 6 H 234 V 12 H 240 V 42 H 234 V 48 H 226 V 54 H 14 V 48 H 6 V 42 H 0 V 12 H 6 V 6 H 14 Z
+		</StreamGeometry>
+
+		<LinearGradientBrush x:Key="CardGradientBg" StartPoint="0%,0%" EndPoint="100%,100%">
+			<GradientStop Color="#141620" Offset="0.0"/>
+			<GradientStop Color="#0B0C11" Offset="1.0"/>
+		</LinearGradientBrush>
+	</Window.Resources>
+
+	<Window.Styles>
+		<!-- Единая анимация модальных окон (Профиль и Настройки) -->
+		<Style Selector="Panel.modal-overlay">
+			<Setter Property="Opacity" Value="0"/>
+			<Setter Property="IsHitTestVisible" Value="False"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+				</Transitions>
+			</Setter>
+		</Style>
+		<Style Selector="Panel.modal-overlay.open">
+			<Setter Property="Opacity" Value="1"/>
+			<Setter Property="IsHitTestVisible" Value="True"/>
+		</Style>
+
+		<Style Selector="Border.modal-card">
+			<Setter Property="RenderTransform" Value="scale(0.95)"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.20" Easing="CubicEaseOut"/>
+				</Transitions>
+			</Setter>
+		</Style>
+		<Style Selector="Panel.modal-overlay.open Border.modal-card">
+			<Setter Property="RenderTransform" Value="scale(1.0)"/>
+		</Style>
+
+		<!-- Карточки -->
+		<Style Selector="Border.glass-card">
+			<Setter Property="Background" Value="{StaticResource CardGradientBg}"/>
+			<Setter Property="CornerRadius" Value="16"/>
+			<Setter Property="BorderBrush" Value="#1E212E"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<BrushTransition Property="BorderBrush" Duration="0:0:0.2"/>
+				</Transitions>
+			</Setter>
+		</Style>
+		<Style Selector="Border.glass-card:pointerover">
+			<Setter Property="BorderBrush" Value="#2D3245"/>
+		</Style>
+
+		<!-- Квадратные галочки в стиле Minecraft (монохром, без синего/красного) -->
+		<Style Selector="CheckBox.mc-check">
+			<Setter Property="Foreground" Value="#D4D4D8"/>
+			<Setter Property="FontSize" Value="12.5"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Margin" Value="0,3"/>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent">
+						<Border Name="Box" Width="18" Height="18" CornerRadius="2"
+						        Background="#101219" BorderBrush="#484E63" BorderThickness="1.5">
+							<PathIcon Name="CheckMark"
+							          Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"
+							          Width="11" Height="11" Foreground="#090A0E" IsVisible="False"/>
+						</Border>
+						<ContentPresenter Content="{TemplateBinding Content}"
+						                  ContentTemplate="{TemplateBinding ContentTemplate}"
+						                  VerticalAlignment="Center"/>
+					</StackPanel>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="CheckBox.mc-check:pointerover /template/ Border#Box">
+			<Setter Property="BorderBrush" Value="#80FFFFFF"/>
+		</Style>
+		<Style Selector="CheckBox.mc-check:checked /template/ Border#Box">
+			<Setter Property="Background" Value="#FFFFFF"/>
+			<Setter Property="BorderBrush" Value="#FFFFFF"/>
+		</Style>
+		<Style Selector="CheckBox.mc-check:checked /template/ PathIcon#CheckMark">
+			<Setter Property="IsVisible" Value="True"/>
+		</Style>
+
+		<Style Selector="Button.stepped-play-btn">
+			<Setter Property="Width" Value="250"/>
+			<Setter Property="Height" Value="54"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="HorizontalAlignment" Value="Center"/>
+			<Setter Property="RenderTransform" Value="scale(1.0)"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+				</Transitions>
+			</Setter>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Panel Width="250" Height="54">
+						<Path Data="{StaticResource SteppedButtonShape}" Fill="#000000" Stretch="Fill"/>
+						<Path Data="{StaticResource SteppedButtonShape}" Margin="2.5" Stretch="Fill">
+							<Path.Fill>
+								<LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+									<GradientStop Color="#353945" Offset="0.0"/>
+									<GradientStop Color="#20232B" Offset="0.5"/>
+									<GradientStop Color="#13151B" Offset="1.0"/>
+								</LinearGradientBrush>
+							</Path.Fill>
+						</Path>
+						<Path Data="{StaticResource SteppedButtonShape}" Margin="4,4,4,26" Opacity="0.14" Fill="#FFFFFF" Stretch="Fill"/>
+						<ContentPresenter Name="PART_ContentPresenter"
+						                  Content="{TemplateBinding Content}"
+						                  ContentTemplate="{TemplateBinding ContentTemplate}"
+						                  HorizontalAlignment="Center"
+						                  VerticalAlignment="Center"/>
+					</Panel>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.stepped-play-btn:pointerover">
+			<Setter Property="RenderTransform" Value="scale(1.03)"/>
+		</Style>
+		<Style Selector="Button.stepped-play-btn:pressed">
+			<Setter Property="RenderTransform" Value="scale(0.97)"/>
+		</Style>
+		<Style Selector="Button.stepped-play-btn:disabled">
+			<Setter Property="Opacity" Value="0.55"/>
+			<Setter Property="Cursor" Value="Arrow"/>
+		</Style>
+
+		<Style Selector="Button.header-icon-btn">
+			<Setter Property="Background" Value="#14FFFFFF"/>
+			<Setter Property="Foreground" Value="#FFFFFF"/>
+			<Setter Property="BorderBrush" Value="#20FFFFFF"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="CornerRadius" Value="20"/>
+			<Setter Property="Width" Value="40"/>
+			<Setter Property="Height" Value="40"/>
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="RenderTransform" Value="scale(1.0)"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<BrushTransition Property="Background" Duration="0:0:0.18"/>
+					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+				</Transitions>
+			</Setter>
+		</Style>
+		<Style Selector="Button.header-icon-btn:pointerover">
+			<Setter Property="Background" Value="#28FFFFFF"/>
+			<Setter Property="RenderTransform" Value="scale(1.06)"/>
+		</Style>
+
+		<Style Selector="Button.pill-action-btn">
+			<Setter Property="Background" Value="#151822"/>
+			<Setter Property="Foreground" Value="#FFFFFF"/>
+			<Setter Property="BorderBrush" Value="#242838"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="CornerRadius" Value="12"/>
+			<Setter Property="Padding" Value="14,10"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="RenderTransform" Value="scale(1.0)"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<BrushTransition Property="Background" Duration="0:0:0.16"/>
+					<BrushTransition Property="BorderBrush" Duration="0:0:0.16"/>
+					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+				</Transitions>
+			</Setter>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="{TemplateBinding Background}"
+					        BorderBrush="{TemplateBinding BorderBrush}"
+					        BorderThickness="{TemplateBinding BorderThickness}"
+					        CornerRadius="{TemplateBinding CornerRadius}"
+					        Padding="{TemplateBinding Padding}">
+						<ContentPresenter Content="{TemplateBinding Content}"
+						                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+						                  VerticalAlignment="Center"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.pill-action-btn:pointerover">
+			<Setter Property="Background" Value="#1E2230"/>
+			<Setter Property="BorderBrush" Value="#45FFFFFF"/>
+			<Setter Property="RenderTransform" Value="scale(1.02)"/>
+		</Style>
+		<Style Selector="Button.pill-action-btn:pressed">
+			<Setter Property="RenderTransform" Value="scale(0.98)"/>
+		</Style>
+
+		<Style Selector="Button.icon-save-btn">
+			<Setter Property="Width" Value="44"/>
+			<Setter Property="Height" Value="40"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="RenderTransform" Value="scale(1.0)"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+				</Transitions>
+			</Setter>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="#FFFFFF" CornerRadius="12" Padding="0">
+						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.icon-save-btn:pointerover">
+			<Setter Property="RenderTransform" Value="scale(1.06)"/>
+		</Style>
+
+		<Style Selector="Button.mini-trash-btn">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="Width" Value="26"/>
+			<Setter Property="Height" Value="26"/>
+			<Setter Property="CornerRadius" Value="6"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.mini-trash-btn:pointerover">
+			<Setter Property="Background" Value="#1FFFFFFF"/>
+		</Style>
+
+		<Style Selector="TextBox.modern-input">
+			<Setter Property="Background" Value="#131620"/>
+			<Setter Property="Foreground" Value="#FFFFFF"/>
+			<Setter Property="BorderBrush" Value="#242838"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="CornerRadius" Value="12"/>
+			<Setter Property="Padding" Value="14,11"/>
+		</Style>
+		<Style Selector="TextBox.modern-input:pointerover /template/ Border#PART_BorderElement">
+			<Setter Property="Background" Value="#171B27"/>
+			<Setter Property="BorderBrush" Value="#3A4056"/>
+		</Style>
+		<Style Selector="TextBox.modern-input:focus /template/ Border#PART_BorderElement">
+			<Setter Property="Background" Value="#1A1E2B"/>
+			<Setter Property="BorderBrush" Value="#65FFFFFF"/>
+		</Style>
+	</Window.Styles>
+
+	<Panel>
+		<!-- ФОН (вне LayoutTransformControl — всегда пропорционально покрывает окно) -->
+		<Rectangle>
+			<Rectangle.Fill>
+				<RadialGradientBrush Center="50%,30%" RadiusX="0.9" RadiusY="0.9">
+					<GradientStop Color="#14161F" Offset="0"/>
+					<GradientStop Color="#07080C" Offset="1"/>
+				</RadialGradientBrush>
+			</Rectangle.Fill>
+		</Rectangle>
+		<Image Source="{Binding BgImage}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.10"/>
+
+		<LayoutTransformControl>
+			<LayoutTransformControl.LayoutTransform>
+				<ScaleTransform ScaleX="{Binding EffectiveUiScale}" ScaleY="{Binding EffectiveUiScale}"/>
+			</LayoutTransformControl.LayoutTransform>
+
+			<Panel>
+				<Grid RowDefinitions="Auto, *, Auto, Auto">
+
+					<!-- ШАПКА -->
+					<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="28,16,28,10">
+						<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+							<Border Background="#12FFFFFF" CornerRadius="12" Width="42" Height="42" BorderBrush="#20FFFFFF" BorderThickness="1" ClipToBounds="True">
+								<Image Source="/Assets/logo.png" Stretch="Uniform" Margin="4"/>
+							</Border>
+							<TextBlock Text="CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="25" VerticalAlignment="Center"/>
+						</StackPanel>
+
+						<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+							<Button Command="{Binding OpenProfileCommand}" IsVisible="{Binding IsAuthenticated}" Classes="header-icon-btn" ToolTip.Tip="Профиль">
+								<PathIcon Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z"
+								          Width="18" Height="18" Foreground="#FFFFFF"/>
+							</Button>
+
+							<Button Command="{Binding ToggleSettingsCommand}" Classes="header-icon-btn" ToolTip.Tip="Настройки">
+								<PathIcon Data="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11.03L21.54,9.37C21.73,9.2 21.78,8.92 21.66,8.7L19.66,5.23C19.54,5 19.27,4.92 19.05,5L16.56,6C16.04,5.6 15.48,5.27 14.87,5L14.5,2.33C14.46,2.1 14.25,1.92 14,1.92H10C9.75,1.92 9.54,2.1 9.5,2.33L9.13,5C8.52,5.27 7.96,5.6 7.44,6L4.95,5C4.73,4.92 4.46,5 4.34,5.23L2.34,8.7C2.21,8.92 2.27,9.2 2.46,9.37L4.57,11.03C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.8 2.21,15.08 2.34,15.3L4.34,18.77C4.46,19 4.73,19.08 4.95,19L7.44,18C7.96,18.4 8.52,18.73 9.13,19L9.5,21.67C9.54,21.9 9.75,22.08 10,22.08H14C14.25,22.08 14.46,21.9 14.5,21.67L14.87,19C15.48,18.73 16.04,18.4 16.56,18L19.05,19C19.27,19.08 19.54,19 19.66,18.77L21.66,15.3C21.78,15.08 21.73,14.8 21.54,14.63L19.43,12.97Z"
+								          Width="18" Height="18" Foreground="#FFFFFF"/>
+							</Button>
+						</StackPanel>
+					</Grid>
+
+					<!-- КОНТЕНТ -->
+					<Panel Grid.Row="1" Margin="28,6,28,12">
+
+						<!-- 1. ПРОВЕРКА СЕССИИ -->
+						<StackPanel IsVisible="{Binding IsAuthChecking}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+							<ProgressBar IsIndeterminate="True" Width="180" Height="4" Foreground="#FFFFFF" Background="#20FFFFFF"/>
+							<TextBlock Text="Проверка сессии..." Foreground="#A1A1AA" FontSize="13" HorizontalAlignment="Center"/>
+						</StackPanel>
+
+						<!-- 2. ФОРМА ВХОДА -->
+						<Border Classes="glass-card" Padding="28" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
+							<Border.IsVisible>
+								<MultiBinding Converter="{x:Static BoolConverters.And}">
+									<Binding Path="!IsAuthenticated"/>
+									<Binding Path="!IsAuthChecking"/>
+								</MultiBinding>
+							</Border.IsVisible>
+							<StackPanel Spacing="14">
+								<TextBlock Text="ВХОД В АККАУНТ" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+
+								<TextBox Text="{Binding LoginInput, Mode=TwoWay}" Watermark="Никнейм или Email..." Classes="modern-input"/>
+
+								<TextBox Text="{Binding PasswordInput, Mode=TwoWay}"
+								         PasswordChar="•"
+								         RevealPassword="{Binding IsPasswordVisible}"
+								         Watermark="Пароль..."
+								         Classes="modern-input">
+									<TextBox.InnerRightContent>
+										<Button Command="{Binding TogglePasswordVisibilityCommand}" Background="Transparent" BorderThickness="0" Padding="8,0,10,0" Cursor="Hand">
+											<Panel>
+												<PathIcon IsVisible="{Binding !IsPasswordVisible}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="18" Height="18" Foreground="#71717A"/>
+												<PathIcon IsVisible="{Binding IsPasswordVisible}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="18" Height="18" Foreground="#FFFFFF"/>
+											</Panel>
+										</Button>
+									</TextBox.InnerRightContent>
+								</TextBox>
+
+								<TextBlock Text="{Binding AuthError}" Foreground="#F87171" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
+								           IsVisible="{Binding AuthError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+								<Button Command="{Binding LoginCommand}" IsEnabled="{Binding !IsLoggingIn}" Classes="stepped-play-btn" Margin="0,4,0,0">
+									<TextBlock Text="Войти" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="#FFFFFF"/>
+								</Button>
+
+								<Button Command="{Binding OpenWebsiteCommand}" Classes="pill-action-btn" HorizontalAlignment="Center" Padding="14,7">
+									<TextBlock Text="Регистрация на capeland.ru" FontSize="11.5"/>
+								</Button>
+							</StackPanel>
+						</Border>
+
+						<!-- 3. ГЛАВНЫЙ ЭКРАН -->
+						<Grid IsVisible="{Binding IsAuthenticated}" ColumnDefinitions="1.05*, 0.95*, 1.05*">
+
+							<!-- ЛЕВО: НОВОСТИ -->
+							<Border Grid.Column="0" Classes="glass-card" Padding="18" Margin="0,0,14,0">
+								<Grid RowDefinitions="Auto, *">
+									<TextBlock Grid.Row="0" Text="НОВОСТИ" FontFamily="{StaticResource MinecraftFont}" Foreground="#E4E4E7" FontSize="15" Margin="0,0,0,10"/>
+									<md:MarkdownScrollViewer Grid.Row="1" Markdown="{Binding ServerNews}" TextElement.FontSize="11.5" Opacity="0.62"/>
+								</Grid>
+							</Border>
+
+							<!-- ЦЕНТР: ЧЁТКИЙ 3D-СКИН -->
+							<Grid Grid.Column="1" RowDefinitions="Auto, *" Margin="0,0,14,0">
+								<StackPanel Grid.Row="0" HorizontalAlignment="Center" Spacing="4" Margin="0,4,0,0">
+									<TextBlock Text="{Binding PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="20" HorizontalAlignment="Center"/>
+									<Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,2" HorizontalAlignment="Center">
+										<TextBlock Text="{Binding PlayerRank}" Foreground="#A1A1AA" FontSize="11" FontWeight="SemiBold"/>
+									</Border>
+								</StackPanel>
+
+								<controls:Skin3DControl Grid.Row="1"
+								                        SkinBytes="{Binding PlayerSkinBytes}"
+								                        CapeBytes="{Binding PlayerCapeBytes}"
+								                        ClickCommand="{Binding OpenProfileCommand}"
+								                        EnableRareAnimations="True"
+								                        IsRenderingActive="{Binding IsMainSkinActive}"
+								                        Margin="0,4"/>
+							</Grid>
+
+							<!-- ПРАВО (до установки): УСТАНОВКА -->
+							<Border Grid.Column="2" Classes="glass-card" Padding="18" IsVisible="{Binding !IsGameDownloaded}">
+								<Grid RowDefinitions="Auto, *">
+									<TextBlock Grid.Row="0" Text="УСТАНОВКА" FontFamily="{StaticResource MinecraftFont}" Foreground="#E4E4E7" FontSize="16" Margin="0,0,0,10"/>
+
+									<StackPanel Grid.Row="1" Spacing="6">
+										<CheckBox IsChecked="{Binding IncludeVisualMods, Mode=TwoWay}" Content="1. Визуальные моды" Classes="mc-check"/>
+										<CheckBox IsChecked="{Binding IncludeShaders, Mode=TwoWay}" Content="2. Наборы шейдеров" Classes="mc-check"/>
+										<CheckBox IsChecked="{Binding IncludeResourcePacks, Mode=TwoWay}" Content="3. Ресурс-паки" Classes="mc-check"/>
+										<CheckBox IsChecked="{Binding IncludeEmotes, Mode=TwoWay}" Content="4. Эмоции (Emotecraft)" Classes="mc-check"/>
+									</StackPanel>
+								</Grid>
+							</Border>
+
+							<!-- ПРАВО (после установки): ЧИСТЫЙ ОНЛАЙН + ССЫЛКИ (без последнего скрина) -->
+							<Grid Grid.Column="2" RowDefinitions="*, Auto" IsVisible="{Binding IsGameDownloaded}">
+								<Border Grid.Row="0" Classes="glass-card" Padding="18" Margin="0,0,0,12">
+									<Grid RowDefinitions="Auto, Auto, *">
+										<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,8">
+											<TextBlock Grid.Column="0" Text="ОНЛАЙН" FontFamily="{StaticResource MinecraftFont}" Foreground="#E4E4E7" FontSize="16" VerticalAlignment="Center"/>
+											<Border Grid.Column="1" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="8" Padding="9,3">
+												<TextBlock Text="{Binding OnlineCountText}" Foreground="#FFFFFF" FontSize="12" FontWeight="Bold"/>
+											</Border>
+										</Grid>
+
+										<StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7" Margin="0,0,0,14">
+											<Ellipse Width="7" Height="7" Fill="#FFFFFF" IsVisible="{Binding IsServerOnline}" VerticalAlignment="Center"/>
+											<Ellipse Width="7" Height="7" Fill="#52525B" IsVisible="{Binding !IsServerOnline}" VerticalAlignment="Center"/>
+											<TextBlock Text="{Binding ServerStateText}" Foreground="#8E95A5" FontSize="11.5"/>
+										</StackPanel>
+
+										<ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+											<ItemsControl ItemsSource="{Binding OnlinePlayerHeads}" IsVisible="{Binding HasOnlineHeads}">
+												<ItemsControl.ItemsPanel>
+													<ItemsPanelTemplate>
+														<WrapPanel Orientation="Horizontal"/>
+													</ItemsPanelTemplate>
+												</ItemsControl.ItemsPanel>
+												<ItemsControl.ItemTemplate>
+													<DataTemplate>
+														<Border CornerRadius="6" Width="28" Height="28" Margin="0,0,6,6" ClipToBounds="True" BorderBrush="#28FFFFFF" BorderThickness="1">
+															<Image Source="{Binding}" Stretch="Uniform"/>
+														</Border>
+													</DataTemplate>
+												</ItemsControl.ItemTemplate>
+											</ItemsControl>
+										</ScrollViewer>
+									</Grid>
+								</Border>
+
+								<Grid Grid.Row="1" ColumnDefinitions="*, *">
+									<Button Grid.Column="0" Command="{Binding OpenWebsiteCommand}" Classes="pill-action-btn" Margin="0,0,6,0" Height="46" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+										<StackPanel Orientation="Horizontal" Spacing="8">
+											<PathIcon Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.79 4.21,10.21L9,15V16A2,2 0 0,0 11,18M17.9,17.39C17.64,16.58 16.9,16 16,16H15V13A1,1 0 0,0 14,12H8V10H10A1,1 0 0,0 11,9V7H13A2,2 0 0,0 15,5V4.59C17.93,5.78 20,8.65 20,12C20,14.08 19.2,15.97 17.9,17.39Z" Width="16" Height="16" Foreground="#FFFFFF"/>
+											<TextBlock Text="Сайт" FontSize="13" FontWeight="SemiBold"/>
+										</StackPanel>
+									</Button>
+									<Button Grid.Column="1" Command="{Binding OpenDiscordCommand}" Classes="pill-action-btn" Margin="6,0,0,0" Height="46" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+										<StackPanel Orientation="Horizontal" Spacing="8">
+											<PathIcon Data="M19.27,5.33C17.94,4.71 16.5,4.26 15,4A0.09,0.09 0 0,0 14.9,4.04C14.72,4.37 14.51,4.8 14.37,5.14C12.79,4.9 11.21,4.9 9.65,5.14C9.5,4.79 9.29,4.37 9.1,4.04A0.09,0.09 0 0,0 9,4C7.5,4.26 6.06,4.71 4.73,5.33A0.09,0.09 0 0,0 4.69,5.37C1.96,9.45 1.21,13.43 1.58,17.36A0.1,0.1 0 0,0 1.62,17.43C3.4,18.74 5.13,19.54 6.83,20.06A0.09,0.09 0 0,0 6.93,20.03C7.33,19.48 7.69,18.9 8,18.29A0.09,0.09 0 0,0 7.95,18.17C7.38,17.95 6.84,17.69 6.32,17.39A0.09,0.09 0 0,1 6.31,17.24C6.42,17.16 6.53,17.07 6.64,16.99A0.09,0.09 0 0,1 6.73,16.98C10.16,18.54 13.87,18.54 17.25,16.98A0.09,0.09 0 0,1 17.35,16.99C17.46,17.07 17.56,17.16 17.68,17.24A0.09,0.09 0 0,1 17.67,17.39C17.15,17.69 16.61,17.95 16.04,18.17A0.09,0.09 0 0,0 15.99,18.29C16.3,18.9 16.66,19.48 17.06,20.03A0.09,0.09 0 0,0 17.16,20.06C18.87,19.54 20.6,18.74 22.38,17.43A0.1,0.1 0 0,0 22.42,17.36C22.86,12.82 21.68,8.88 19.31,5.37A0.07,0.07 0 0,0 19.27,5.33M8.52,14.91C7.5,14.91 6.65,13.97 6.65,12.82C6.65,11.67 7.48,10.73 8.52,10.73C9.57,10.73 10.41,11.68 10.39,12.82C10.39,13.97 9.56,14.91 8.52,14.91M15.48,14.91C14.46,14.91 13.61,13.97 13.61,12.82C13.61,11.67 14.44,10.73 15.48,10.73C16.53,10.73 17.37,11.68 17.35,12.82C17.35,13.97 16.53,14.91 15.48,14.91Z" Width="16" Height="16" Foreground="#FFFFFF"/>
+											<TextBlock Text="Discord" FontSize="13" FontWeight="SemiBold"/>
+										</StackPanel>
+									</Button>
+								</Grid>
+							</Grid>
+						</Grid>
+					</Panel>
+
+					<!-- РАЗДЕЛИТЕЛЬ -->
+					<Rectangle Grid.Row="2" Height="1" Fill="#1C1F2A" Margin="28,2,28,10" IsVisible="{Binding IsAuthenticated}"/>
+
+					<!-- ПОДВАЛ -->
+					<Grid Grid.Row="3" Margin="28,0,28,18" RowDefinitions="Auto, Auto" IsVisible="{Binding IsAuthenticated}">
+						<StackPanel Grid.Row="0" HorizontalAlignment="Center" Spacing="5" Margin="0,0,0,10">
+							<TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusTextColor}" FontSize="12" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+							<ProgressBar Value="{Binding ProgressValue}" Maximum="100" Height="4" Width="300" CornerRadius="2" Background="#15FFFFFF" Foreground="#FFFFFF" IsVisible="{Binding IsBusy}"/>
+						</StackPanel>
+
+						<Button Grid.Row="1" Command="{Binding DownloadAndPlayCommand}" IsEnabled="{Binding !IsBusy}" Classes="stepped-play-btn">
+							<StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+								<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="14" Height="14" Foreground="#FFFFFF"/>
+								<TextBlock Text="{Binding PlayButtonText}" FontFamily="{StaticResource MinecraftFont}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+							</StackPanel>
+						</Button>
+					</Grid>
+				</Grid>
+
+				<!-- МОДАЛЬНОЕ ОКНО НАСТРОЕК (в стиле Профиля: без скроллбара, без версии, без красного, Minecraft-галочки) -->
+				<Panel Classes="modal-overlay" Classes.open="{Binding IsSettingsOpen}" ZIndex="45">
+					<Border Background="#AE050609" PointerPressed="OnModalBackdropPressed"/>
+
+					<Border Classes="modal-card"
+					        Background="#F40E1017"
+					        BorderThickness="0"
+					        CornerRadius="22"
+					        Width="440"
+					        HorizontalAlignment="Center"
+					        VerticalAlignment="Center"
+					        Padding="24">
+						<StackPanel Spacing="14">
+							<!-- Заголовок + Закрыть -->
+							<Grid ColumnDefinitions="*, Auto">
+								<TextBlock Grid.Column="0" Text="НАСТРОЙКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="22" VerticalAlignment="Center"/>
+								<Button Grid.Column="1" Command="{Binding CloseSettingsCommand}" Classes="header-icon-btn" Width="34" Height="34">
+									<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+								</Button>
+							</Grid>
+
+							<!-- Блок 1: Папка с игрой -->
+							<Button Command="{Binding OpenGameFolderCommand}" Classes="pill-action-btn" HorizontalContentAlignment="Left">
+								<StackPanel Orientation="Horizontal" Spacing="10">
+									<PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" Width="15" Height="15" Foreground="#FFFFFF"/>
+									<TextBlock Text="Папка с игрой" FontSize="13" FontWeight="SemiBold"/>
+								</StackPanel>
+							</Button>
+
+							<!-- Блок 2: Компоненты (Minecraft-галочки + корзина в строке + нейтральный сброс) -->
+							<Border Background="#131620" CornerRadius="14" Padding="14">
+								<StackPanel Spacing="8">
+									<TextBlock Text="КОМПОНЕНТЫ" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+
+									<Grid ColumnDefinitions="*, Auto">
+										<CheckBox Grid.Column="0" IsChecked="{Binding IncludeVisualMods, Mode=TwoWay}" Content="Визуальные моды" Classes="mc-check"/>
+										<Button Grid.Column="1" Command="{Binding DeleteVisualModsCommand}" IsVisible="{Binding IsVisualModsDownloaded}" Classes="mini-trash-btn" ToolTip.Tip="Удалить">
+											<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="13" Height="13" Foreground="#A1A1AA"/>
+										</Button>
+									</Grid>
+
+									<Grid ColumnDefinitions="*, Auto">
+										<CheckBox Grid.Column="0" IsChecked="{Binding IncludeShaders, Mode=TwoWay}" Content="Наборы шейдеров" Classes="mc-check"/>
+										<Button Grid.Column="1" Command="{Binding DeleteShadersCommand}" IsVisible="{Binding IsShadersDownloaded}" Classes="mini-trash-btn" ToolTip.Tip="Удалить">
+											<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="13" Height="13" Foreground="#A1A1AA"/>
+										</Button>
+									</Grid>
+
+									<Grid ColumnDefinitions="*, Auto">
+										<CheckBox Grid.Column="0" IsChecked="{Binding IncludeResourcePacks, Mode=TwoWay}" Content="Ресурс-паки" Classes="mc-check"/>
+										<Button Grid.Column="1" Command="{Binding DeleteResourcePacksCommand}" IsVisible="{Binding IsResourcePacksDownloaded}" Classes="mini-trash-btn" ToolTip.Tip="Удалить">
+											<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="13" Height="13" Foreground="#A1A1AA"/>
+										</Button>
+									</Grid>
+
+									<Grid ColumnDefinitions="*, Auto">
+										<CheckBox Grid.Column="0" IsChecked="{Binding IncludeEmotes, Mode=TwoWay}" Content="Эмоции (Emotecraft)" Classes="mc-check"/>
+										<Button Grid.Column="1" Command="{Binding DeleteEmotesCommand}" IsVisible="{Binding IsEmotesDownloaded}" Classes="mini-trash-btn" ToolTip.Tip="Удалить">
+											<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="13" Height="13" Foreground="#A1A1AA"/>
+										</Button>
+									</Grid>
+
+									<Button Command="{Binding DeleteFullGameCommand}" Classes="pill-action-btn" Margin="0,4,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,8">
+										<TextBlock Text="Удалить весь Minecraft" FontSize="12" Foreground="#D4D4D8"/>
+									</Button>
+								</StackPanel>
+							</Border>
+
+							<!-- Блок 3: Система и память -->
+							<Border Background="#131620" CornerRadius="14" Padding="14">
+								<StackPanel Spacing="10">
+									<TextBlock Text="СИСТЕМА" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+
+									<Grid ColumnDefinitions="*, Auto">
+										<TextBlock Grid.Column="0" Text="Закрывать при старте" FontSize="12.5" Foreground="#E4E4E7" VerticalAlignment="Center"/>
+										<ToggleSwitch Grid.Column="1" IsChecked="{Binding CloseAfterLaunch, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center"/>
+									</Grid>
+
+									<StackPanel Spacing="2">
+										<Grid ColumnDefinitions="*, Auto">
+											<TextBlock Grid.Column="0" Text="Память (RAM)" FontSize="12.5" Foreground="#E4E4E7"/>
+											<TextBlock Grid.Column="1" Text="{Binding AllocatedRamMb, StringFormat='{}{0} МБ'}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"/>
+										</Grid>
+										<Slider Minimum="1024" Maximum="{Binding MaxSystemRamMb}" TickFrequency="512" IsSnapToTickEnabled="True" Value="{Binding AllocatedRamMb, Mode=TwoWay}"/>
+									</StackPanel>
+								</StackPanel>
+							</Border>
+						</StackPanel>
+					</Border>
+				</Panel>
+
+				<!-- МОДАЛЬНОЕ ОКНО ПРОФИЛЯ -->
+				<Panel Classes="modal-overlay" Classes.open="{Binding IsProfileOpen}" ZIndex="50">
+					<Border Background="#AE050609" PointerPressed="OnModalBackdropPressed"/>
+
+					<Border Classes="modal-card"
+					        Background="#F40E1017"
+					        BorderThickness="0"
+					        CornerRadius="22"
+					        Width="660"
+					        Height="430"
+					        HorizontalAlignment="Center"
+					        VerticalAlignment="Center"
+					        Padding="24">
+						<Grid ColumnDefinitions="230, *">
+							<Border Grid.Column="0" Background="#0DFFFFFF" CornerRadius="16" Padding="10" Margin="0,0,22,0">
+								<controls:Skin3DControl SkinBytes="{Binding PreviewSkinBytes}"
+								                        CapeBytes="{Binding PreviewCapeBytes}"
+								                        EnableRareAnimations="False"
+								                        IsRenderingActive="{Binding IsProfileOpen}"/>
+							</Border>
+
+							<Grid Grid.Column="1" RowDefinitions="Auto, Auto, *, Auto, Auto">
+								<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,16">
+									<StackPanel Grid.Column="0" Spacing="3">
+										<TextBlock Text="{Binding PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" FontSize="29" Foreground="#FFFFFF"/>
+										<TextBlock Text="{Binding PlayerRank}" FontSize="12" Foreground="#A1A1AA"/>
+									</StackPanel>
+									<Button Grid.Column="1" Command="{Binding CloseProfileCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top">
+										<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+									</Button>
+								</Grid>
+
+								<Grid Grid.Row="1" ColumnDefinitions="*, *" Margin="0,0,0,14">
+									<Button Grid.Column="0" Click="OnPickSkinClicked" Classes="pill-action-btn" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+										<StackPanel Orientation="Horizontal" Spacing="8">
+											<PathIcon Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="16" Height="16" Foreground="#FFFFFF"/>
+											<TextBlock Text="Скин" FontSize="12.5" FontWeight="SemiBold"/>
+										</StackPanel>
+									</Button>
+
+									<Button Grid.Column="1" Click="OnPickCapeClicked" Classes="pill-action-btn" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+										<StackPanel Orientation="Horizontal" Spacing="8">
+											<PathIcon Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="15" Height="15" Foreground="#FFFFFF"/>
+											<TextBlock Text="Плащ" FontSize="12.5" FontWeight="SemiBold"/>
+										</StackPanel>
+									</Button>
+								</Grid>
+
+								<Grid Grid.Row="2" RowDefinitions="Auto, *">
+									<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,6">
+										<TextBlock Grid.Column="0" Text="О себе" Foreground="#A1A1AA" FontSize="11.5"/>
+										<TextBlock Grid.Column="1" Text="{Binding ProfileBioInput.Length, StringFormat='{}{0}/250'}" Foreground="#52525B" FontSize="10.5"/>
+									</Grid>
+									<TextBox Grid.Row="1"
+									         Text="{Binding ProfileBioInput, Mode=TwoWay}"
+									         AcceptsReturn="True"
+									         TextWrapping="Wrap"
+									         MaxLength="250"
+									         Watermark="Расскажите немного о себе..."
+									         Classes="modern-input"
+									         VerticalContentAlignment="Top"/>
+								</Grid>
+
+								<TextBlock Grid.Row="3"
+								           Text="{Binding ProfileStatusText}"
+								           Foreground="{Binding ProfileStatusColor}"
+								           FontSize="11.5"
+								           Margin="0,8,0,0"
+								           IsVisible="{Binding ProfileStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+								<Grid Grid.Row="4" ColumnDefinitions="Auto, *, Auto" Margin="0,12,0,0">
+									<Button Grid.Column="0" Command="{Binding LogoutCommand}" Classes="pill-action-btn" Width="40" Height="40" Padding="0" ToolTip.Tip="Выйти из аккаунта">
+										<PathIcon Data="M16,17V14H9V10H16V7L21,12L16,17M14,2A2,2 0 0,1 16,4V6H14V4H5V20H14V18H16V20A2,2 0 0,1 14,22H5A2,2 0 0,1 3,20V4A2,2 0 0,1 5,2H14Z" Width="16" Height="16" Foreground="#D4D4D8"/>
+									</Button>
+
+									<Button Grid.Column="2" Command="{Binding SaveProfileCommand}" IsEnabled="{Binding !IsSavingProfile}" Classes="icon-save-btn" ToolTip.Tip="Сохранить">
+										<PathIcon Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z" Width="18" Height="18" Foreground="#090A0E"/>
+									</Button>
+								</Grid>
+							</Grid>
+						</Grid>
+					</Border>
+				</Panel>
+			</Panel>
+		</LayoutTransformControl>
+	</Panel>
+</Window>

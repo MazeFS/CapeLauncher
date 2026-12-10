@@ -1,0 +1,572 @@
+﻿#nullable enable
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using SkiaSharp;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Numerics;
+using System.Windows.Input;
+
+namespace CapeLandLauncher.Controls;
+
+public enum SkinAnimationMode
+{
+    Idle,
+    Walk,
+    Wave,
+    LookAround
+}
+
+public class Skin3DControl : Panel
+{
+    public static readonly StyledProperty<byte[]?> SkinBytesProperty =
+        AvaloniaProperty.Register<Skin3DControl, byte[]?>(nameof(SkinBytes));
+
+    public static readonly StyledProperty<byte[]?> CapeBytesProperty =
+        AvaloniaProperty.Register<Skin3DControl, byte[]?>(nameof(CapeBytes));
+
+    public static readonly StyledProperty<ICommand?> ClickCommandProperty =
+        AvaloniaProperty.Register<Skin3DControl, ICommand?>(nameof(ClickCommand));
+
+    public static readonly StyledProperty<bool> EnableRareAnimationsProperty =
+        AvaloniaProperty.Register<Skin3DControl, bool>(nameof(EnableRareAnimations), true);
+
+    public static readonly StyledProperty<bool> IsRenderingActiveProperty =
+        AvaloniaProperty.Register<Skin3DControl, bool>(nameof(IsRenderingActive), true);
+
+    public byte[]? SkinBytes
+    {
+        get => GetValue(SkinBytesProperty);
+        set => SetValue(SkinBytesProperty, value);
+    }
+
+    public byte[]? CapeBytes
+    {
+        get => GetValue(CapeBytesProperty);
+        set => SetValue(CapeBytesProperty, value);
+    }
+
+    public ICommand? ClickCommand
+    {
+        get => GetValue(ClickCommandProperty);
+        set => SetValue(ClickCommandProperty, value);
+    }
+
+    public bool EnableRareAnimations
+    {
+        get => GetValue(EnableRareAnimationsProperty);
+        set => SetValue(EnableRareAnimationsProperty, value);
+    }
+
+    public bool IsRenderingActive
+    {
+        get => GetValue(IsRenderingActiveProperty);
+        set => SetValue(IsRenderingActiveProperty, value);
+    }
+
+    // Предсозданные кисти со светотенью (ноль аллокаций на кадр!)
+    private static readonly SKPaint PaintFront = CreateShadePaint(1.00f);
+    private static readonly SKPaint PaintTop = CreateShadePaint(0.95f);
+    private static readonly SKPaint PaintSide = CreateShadePaint(0.87f);
+    private static readonly SKPaint PaintBack = CreateShadePaint(0.80f);
+    private static readonly SKPaint PaintBot = CreateShadePaint(0.74f);
+
+    private readonly Image _viewport;
+    private SKBitmap _skinBitmap;
+    private SKBitmap? _capeBitmap;
+    private SKSurface? _skSurface;
+    private SKImageInfo _surfaceInfo;
+    private WriteableBitmap? _bufA;
+    private WriteableBitmap? _bufB;
+    private bool _useBufA;
+    private bool _isAttached;
+    private bool _frameScheduled;
+
+    private float _yaw = 22f;
+    private float _pitch = 8f;
+    private bool _isDragging;
+    private bool _hasMovedWhilePressed;
+    private Point _pressPos;
+    private Point _lastPointerPos;
+
+    private readonly Stopwatch _animClock = Stopwatch.StartNew();
+    private double _lastFrameTime;
+    private readonly Random _rng = new();
+
+    private SkinAnimationMode _currentMode = SkinAnimationMode.Idle;
+    private double _nextModeSwitchTime = 6.5;
+
+    private float _bobY;
+    private float _headYaw, _headPitch;
+    private float _leftArmX, _leftArmZ, _rightArmX, _rightArmZ;
+    private float _leftLegX, _rightLegX;
+    private float _capeX = -0.15f;
+
+    public Skin3DControl()
+    {
+        Background = Brushes.Transparent;
+        ClipToBounds = true;
+        Cursor = new Cursor(StandardCursorType.Hand);
+
+        _skinBitmap = CreateProceduralSteveBitmap();
+
+        _viewport = new Image
+        {
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        RenderOptions.SetBitmapInterpolationMode(_viewport, BitmapInterpolationMode.None);
+        Children.Add(_viewport);
+    }
+
+    private static SKPaint CreateShadePaint(float brightness)
+    {
+        var filter = SKColorFilter.CreateColorMatrix(new[]
+        {
+            brightness, 0, 0, 0, 0,
+            0, brightness, 0, 0, 0,
+            0, 0, brightness, 0, 0,
+            0, 0, 0, 1, 0
+        });
+        return new SKPaint { IsAntialias = true, ColorFilter = filter };
+    }
+
+    private static SKBitmap CreateProceduralSteveBitmap()
+    {
+        var bmp = new SKBitmap(64, 64, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var canvas = new SKCanvas(bmp);
+        canvas.Clear(SKColors.Transparent);
+
+        void Fill(int x, int y, int w, int h, SKColor color)
+        {
+            using var p = new SKPaint { Color = color };
+            canvas.DrawRect(x, y, w, h, p);
+        }
+
+        var skin = new SKColor(0xC6, 0x90, 0x6F);
+        var hair = new SKColor(0x46, 0x2F, 0x1D);
+        var shirt = new SKColor(0x1E, 0x9E, 0xA8);
+        var pants = new SKColor(0x2D, 0x35, 0x7A);
+        var shoes = new SKColor(0x45, 0x45, 0x4A);
+        var eyeBlue = new SKColor(0x42, 0x38, 0x9E);
+
+        Fill(0, 0, 32, 16, skin);
+        Fill(8, 0, 8, 8, hair);
+        Fill(0, 8, 32, 2, hair);
+        Fill(9, 11, 1, 1, SKColors.White);
+        Fill(10, 11, 1, 1, eyeBlue);
+        Fill(13, 11, 1, 1, eyeBlue);
+        Fill(14, 11, 1, 1, SKColors.White);
+        Fill(10, 14, 4, 1, new SKColor(0x8D, 0x57, 0x42));
+
+        Fill(16, 16, 24, 16, shirt);
+        Fill(40, 16, 16, 6, shirt);
+        Fill(40, 22, 16, 10, skin);
+        Fill(32, 48, 16, 6, shirt);
+        Fill(32, 54, 16, 10, skin);
+        Fill(0, 16, 16, 14, pants);
+        Fill(0, 30, 16, 2, shoes);
+        Fill(16, 48, 16, 14, pants);
+        Fill(16, 62, 16, 2, shoes);
+
+        return bmp;
+    }
+
+    private static SKBitmap? DecodeBytes(byte[]? bytes)
+    {
+        if (bytes == null || bytes.Length < 24) return null;
+        try { return SKBitmap.Decode(bytes); }
+        catch { return null; }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _isAttached = true;
+        ScheduleNextFrame();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _isAttached = false;
+        _frameScheduled = false;
+        _skSurface?.Dispose();
+        _skSurface = null;
+        _bufA?.Dispose();
+        _bufB?.Dispose();
+        _bufA = null;
+        _bufB = null;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == SkinBytesProperty)
+        {
+            _skinBitmap = DecodeBytes(SkinBytes) ?? CreateProceduralSteveBitmap();
+            RenderFrame();
+        }
+        else if (change.Property == CapeBytesProperty)
+        {
+            _capeBitmap = DecodeBytes(CapeBytes);
+            RenderFrame();
+        }
+        else if (change.Property == IsRenderingActiveProperty && IsRenderingActive)
+        {
+            _lastFrameTime = _animClock.Elapsed.TotalSeconds;
+            ScheduleNextFrame();
+        }
+    }
+
+    private void ScheduleNextFrame()
+    {
+        if (!_isAttached || _frameScheduled || !IsRenderingActive) return;
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+
+        _frameScheduled = true;
+        topLevel.RequestAnimationFrame(OnAnimationFrame);
+    }
+
+    private void OnAnimationFrame(TimeSpan _)
+    {
+        _frameScheduled = false;
+        if (!_isAttached || !IsRenderingActive) return;
+
+        RenderFrame();
+        ScheduleNextFrame();
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        _isDragging = true;
+        _hasMovedWhilePressed = false;
+        _pressPos = e.GetPosition(this);
+        _lastPointerPos = _pressPos;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_isDragging) return;
+
+        var pos = e.GetPosition(this);
+        if (Point.Distance(_pressPos, pos) >= 5.0)
+            _hasMovedWhilePressed = true;
+
+        var delta = pos - _lastPointerPos;
+        _lastPointerPos = pos;
+
+        _yaw -= (float)delta.X * 0.75f;
+        _pitch = Math.Clamp(_pitch - (float)delta.Y * 0.55f, -45f, 45f);
+        RenderFrame();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_isDragging && !_hasMovedWhilePressed && ClickCommand?.CanExecute(null) == true)
+            ClickCommand.Execute(null);
+
+        _isDragging = false;
+        e.Pointer.Capture(null);
+    }
+
+    private void UpdateAnimations(double nowSec)
+    {
+        float dt = (float)Math.Clamp(nowSec - _lastFrameTime, 0.001, 0.05);
+        _lastFrameTime = nowSec;
+        float t = (float)nowSec;
+
+        if (EnableRareAnimations && nowSec >= _nextModeSwitchTime)
+        {
+            if (_currentMode != SkinAnimationMode.Idle)
+            {
+                _currentMode = SkinAnimationMode.Idle;
+                _nextModeSwitchTime = nowSec + 7.5 + _rng.NextDouble() * 5.0;
+            }
+            else
+            {
+                int roll = _rng.Next(100);
+                _currentMode = roll switch
+                {
+                    < 40 => SkinAnimationMode.Walk,
+                    < 75 => SkinAnimationMode.LookAround,
+                    _ => SkinAnimationMode.Wave
+                };
+                _nextModeSwitchTime = nowSec + (_currentMode == SkinAnimationMode.Wave ? 3.2 : 4.8);
+            }
+        }
+
+        // Органичный базовый ритм дыхания
+        float breath = MathF.Sin(t * 2.1f);
+        float targetBobY = breath * 0.14f;
+        float targetHeadYaw = MathF.Sin(t * 0.75f) * 0.08f;
+        float targetHeadPitch = MathF.Sin(t * 1.1f) * 0.035f + breath * 0.02f;
+        float targetLeftArmX = MathF.Sin(t * 1.8f) * 0.06f;
+        float targetLeftArmZ = -0.055f - breath * 0.015f;
+        float targetRightArmX = -MathF.Sin(t * 1.8f) * 0.06f;
+        float targetRightArmZ = 0.055f + breath * 0.015f;
+        float targetLeftLegX = 0f;
+        float targetRightLegX = 0f;
+        float targetCapeX = -0.15f - MathF.Sin(t * 1.9f) * 0.05f;
+
+        switch (_currentMode)
+        {
+            case SkinAnimationMode.Walk:
+                float phase = t * 4.6f;
+                float swing = MathF.Sin(phase) * 0.56f;
+                targetBobY = -MathF.Abs(MathF.Cos(phase)) * 0.45f;
+                targetLeftArmX = swing;
+                targetRightArmX = -swing;
+                targetLeftLegX = -swing * 0.88f;
+                targetRightLegX = swing * 0.88f;
+                targetHeadPitch = MathF.Sin(phase * 2f) * 0.04f;
+                targetCapeX = -0.35f - MathF.Abs(MathF.Sin(phase)) * 0.14f;
+                break;
+
+            case SkinAnimationMode.LookAround:
+                targetHeadYaw = MathF.Sin(t * 1.4f) * 0.42f;
+                targetHeadPitch = MathF.Cos(t * 1.0f) * 0.11f;
+                break;
+
+            case SkinAnimationMode.Wave:
+                targetHeadYaw = -0.18f;
+                targetHeadPitch = -0.06f;
+                targetRightArmX = 2.38f;
+                targetRightArmZ = 0.28f + MathF.Sin(t * 7.5f) * 0.26f;
+                break;
+        }
+
+        float smooth = 1f - MathF.Exp(-7.5f * dt);
+        _bobY += (targetBobY - _bobY) * smooth;
+        _headYaw += (targetHeadYaw - _headYaw) * smooth;
+        _headPitch += (targetHeadPitch - _headPitch) * smooth;
+        _leftArmX += (targetLeftArmX - _leftArmX) * smooth;
+        _leftArmZ += (targetLeftArmZ - _leftArmZ) * smooth;
+        _rightArmX += (targetRightArmX - _rightArmX) * smooth;
+        _rightArmZ += (targetRightArmZ - _rightArmZ) * smooth;
+        _leftLegX += (targetLeftLegX - _leftLegX) * smooth;
+        _rightLegX += (targetRightLegX - _rightLegX) * smooth;
+        _capeX += (targetCapeX - _capeX) * smooth;
+    }
+
+    private void RenderFrame()
+    {
+        if (!IsVisible || Bounds.Width < 16 || Bounds.Height < 16)
+            return;
+
+        // Пропорциональный размер буфера (сохраняем точный aspect ratio, чтобы модель никогда не растягивалась!)
+        double maxSide = Math.Max(Bounds.Width, Bounds.Height);
+        double ratio = Math.Min(2.0, 660.0 / maxSide);
+        int pxW = Math.Max(64, (int)Math.Round(Bounds.Width * ratio));
+        int pxH = Math.Max(64, (int)Math.Round(Bounds.Height * ratio));
+
+        if (_skSurface == null || _surfaceInfo.Width != pxW || _surfaceInfo.Height != pxH)
+        {
+            _skSurface?.Dispose();
+            _bufA?.Dispose();
+            _bufB?.Dispose();
+
+            _surfaceInfo = new SKImageInfo(pxW, pxH, SKColorType.Bgra8888, SKAlphaType.Premul);
+            _skSurface = SKSurface.Create(_surfaceInfo);
+
+            var size = new PixelSize(pxW, pxH);
+            var dpi = new Avalonia.Vector(96, 96);
+            _bufA = new WriteableBitmap(size, dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
+            _bufB = new WriteableBitmap(size, dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
+        }
+
+        if (_skSurface == null) return;
+
+        double nowSec = _animClock.Elapsed.TotalSeconds;
+        UpdateAnimations(nowSec);
+
+        var canvas = _skSurface.Canvas;
+        canvas.Clear(SKColors.Transparent);
+
+        float autoYaw = _isDragging
+            ? _yaw
+            : _yaw + MathF.Sin((float)nowSec * 0.55f) * 7f;
+
+        DrawCharacter(canvas, pxW, pxH, _skinBitmap, _capeBitmap, autoYaw, _pitch);
+
+        var target = _useBufA ? _bufA! : _bufB!;
+        _useBufA = !_useBufA;
+
+        using (var fb = target.Lock())
+        {
+            _skSurface.ReadPixels(_surfaceInfo, fb.Address, fb.RowBytes, 0, 0);
+        }
+
+        _viewport.Source = target;
+    }
+
+    private void DrawCharacter(SKCanvas canvas, int pxW, int pxH, SKBitmap skin, SKBitmap? cape, float yawDeg, float pitchDeg)
+    {
+        float scale = MathF.Min(pxW / 24f, pxH / 38f);
+        if (scale <= 0.1f) return;
+
+        float cx = pxW * 0.5f;
+        float cy = pxH * 0.51f + _bobY * scale;
+
+        float yaw = yawDeg * (MathF.PI / 180f);
+        float pitch = pitchDeg * (MathF.PI / 180f);
+        var viewRot = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateRotationX(pitch);
+
+        float uvScale = Math.Max(1f, skin.Width / 64f);
+        var faces = new List<ProjectedFace>(96);
+
+        var headPivot = new Vector3(0, -8, 0);
+        var headRot = Matrix4x4.CreateRotationY(_headYaw) * Matrix4x4.CreateRotationX(_headPitch);
+        AddBoxFaces(faces, skin, uvScale, new Vector3(0, -4, 0), new Vector3(8, 8, 8), 0f,
+            headPivot, headRot, viewRot, cx, cy, scale, HeadUv(false), 0f);
+        if (skin.Height >= 64)
+            AddBoxFaces(faces, skin, uvScale, new Vector3(0, -4, 0), new Vector3(8, 8, 8), 0.36f,
+                headPivot, headRot, viewRot, cx, cy, scale, HeadUv(true), 0.05f);
+
+        var torsoPivot = new Vector3(0, -2, 0);
+        AddBoxFaces(faces, skin, uvScale, new Vector3(0, 0, 0), new Vector3(8, 12, 4), 0f,
+            torsoPivot, Matrix4x4.Identity, viewRot, cx, cy, scale, TorsoUv(false), 0f);
+        if (skin.Height >= 64)
+            AddBoxFaces(faces, skin, uvScale, new Vector3(0, 0, 0), new Vector3(8, 12, 4), 0.24f,
+                torsoPivot, Matrix4x4.Identity, viewRot, cx, cy, scale, TorsoUv(true), 0.05f);
+
+        var rArmPivot = new Vector3(-6.04f, -6, 0);
+        var rArmRot = Matrix4x4.CreateRotationZ(_rightArmZ) * Matrix4x4.CreateRotationX(_rightArmX);
+        AddBoxFaces(faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0f,
+            rArmPivot, rArmRot, viewRot, cx, cy, scale, RightArmUv(false), 0f);
+        if (skin.Height >= 64)
+            AddBoxFaces(faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0.24f,
+                rArmPivot, rArmRot, viewRot, cx, cy, scale, RightArmUv(true), 0.05f);
+
+        var lArmPivot = new Vector3(6.04f, -6, 0);
+        var lArmRot = Matrix4x4.CreateRotationZ(_leftArmZ) * Matrix4x4.CreateRotationX(_leftArmX);
+        AddBoxFaces(faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0f,
+            lArmPivot, lArmRot, viewRot, cx, cy, scale, LeftArmUv(false), 0f);
+        if (skin.Height >= 64)
+            AddBoxFaces(faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0.24f,
+                lArmPivot, lArmRot, viewRot, cx, cy, scale, LeftArmUv(true), 0.05f);
+
+        var rLegPivot = new Vector3(-2.02f, 4, 0);
+        var rLegRot = Matrix4x4.CreateRotationX(_rightLegX);
+        AddBoxFaces(faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0f,
+            rLegPivot, rLegRot, viewRot, cx, cy, scale, RightLegUv(false), 0f);
+        if (skin.Height >= 64)
+            AddBoxFaces(faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0.24f,
+                rLegPivot, rLegRot, viewRot, cx, cy, scale, RightLegUv(true), 0.05f);
+
+        var lLegPivot = new Vector3(2.02f, 4, 0);
+        var lLegRot = Matrix4x4.CreateRotationX(_leftLegX);
+        AddBoxFaces(faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0f,
+            lLegPivot, lLegRot, viewRot, cx, cy, scale, LeftLegUv(false), 0f);
+        if (skin.Height >= 64)
+            AddBoxFaces(faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0.24f,
+                lLegPivot, lLegRot, viewRot, cx, cy, scale, LeftLegUv(true), 0.05f);
+
+        if (cape != null)
+        {
+            float capeUvScale = Math.Max(1f, cape.Width / 64f);
+            var capePivot = new Vector3(0, -8, -2.7f);
+            var capeRot = Matrix4x4.CreateRotationX(_capeX);
+            AddBoxFaces(faces, cape, capeUvScale, new Vector3(0, 8, -0.5f), new Vector3(10, 16, 1), 0f,
+                capePivot, capeRot, viewRot, cx, cy, scale, CapeUv(), -0.15f);
+        }
+
+        faces.Sort((a, b) => a.Depth.CompareTo(b.Depth));
+
+        foreach (var face in faces)
+        {
+            canvas.Save();
+            var m = face.Matrix;
+            canvas.Concat(ref m);
+            canvas.DrawBitmap(face.Texture, face.SrcRect, face.DestRect, face.Paint);
+            canvas.Restore();
+        }
+    }
+
+    private readonly record struct ProjectedFace(SKBitmap Texture, SKRect SrcRect, SKRect DestRect, SKMatrix Matrix, float Depth, SKPaint Paint);
+    private readonly record struct BoxUvs(SKRect Front, SKRect Back, SKRect Left, SKRect Right, SKRect Top, SKRect Bottom);
+
+    private static void AddBoxFaces(
+        List<ProjectedFace> output, SKBitmap texture, float uvScale,
+        Vector3 localCenter, Vector3 size, float inflate,
+        Vector3 pivot, Matrix4x4 localRot, Matrix4x4 viewRot,
+        float cx, float cy, float scale, BoxUvs uvs, float depthBias)
+    {
+        float hx = size.X * 0.5f + inflate;
+        float hy = size.Y * 0.5f + inflate;
+        float hz = size.Z * 0.5f + inflate;
+
+        Vector3 Transform(Vector3 v)
+        {
+            var p = Vector3.Transform(v + localCenter, localRot) + pivot;
+            return Vector3.Transform(p, viewRot);
+        }
+
+        var p000 = Transform(new Vector3(-hx, -hy, -hz));
+        var p100 = Transform(new Vector3(hx, -hy, -hz));
+        var p010 = Transform(new Vector3(-hx, hy, -hz));
+        var p110 = Transform(new Vector3(hx, hy, -hz));
+        var p001 = Transform(new Vector3(-hx, -hy, hz));
+        var p101 = Transform(new Vector3(hx, -hy, hz));
+        var p011 = Transform(new Vector3(-hx, hy, hz));
+        var p111 = Transform(new Vector3(hx, hy, hz));
+
+        TryAddQuad(output, texture, uvScale, uvs.Front, p001, p101, p011, p111, cx, cy, scale, depthBias, PaintFront);
+        TryAddQuad(output, texture, uvScale, uvs.Back, p100, p000, p110, p010, cx, cy, scale, depthBias, PaintBack);
+        TryAddQuad(output, texture, uvScale, uvs.Right, p000, p001, p010, p011, cx, cy, scale, depthBias, PaintSide);
+        TryAddQuad(output, texture, uvScale, uvs.Left, p101, p100, p111, p110, cx, cy, scale, depthBias, PaintSide);
+        TryAddQuad(output, texture, uvScale, uvs.Top, p000, p100, p001, p101, cx, cy, scale, depthBias, PaintTop);
+        TryAddQuad(output, texture, uvScale, uvs.Bottom, p011, p111, p010, p110, cx, cy, scale, depthBias, PaintBot);
+    }
+
+    private static void TryAddQuad(
+        List<ProjectedFace> output, SKBitmap texture, float uvScale, SKRect baseUv,
+        Vector3 tl, Vector3 tr, Vector3 bl, Vector3 br,
+        float cx, float cy, float scale, float depthBias, SKPaint paint)
+    {
+        float x0 = cx + tl.X * scale, y0 = cy + tl.Y * scale;
+        float x1 = cx + tr.X * scale, y1 = cy + tr.Y * scale;
+        float x2 = cx + bl.X * scale, y2 = cy + bl.Y * scale;
+
+        float cross = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+        if (cross <= 0.01f) return;
+
+        float w = baseUv.Width;
+        float h = baseUv.Height;
+
+        var matrix = new SKMatrix(
+            (x1 - x0) / w, (x2 - x0) / h, x0,
+            (y1 - y0) / w, (y2 - y0) / h, y0,
+            0f, 0f, 1f
+        );
+
+        var srcRect = new SKRect(baseUv.Left * uvScale, baseUv.Top * uvScale, baseUv.Right * uvScale, baseUv.Bottom * uvScale);
+        var destRect = new SKRect(0, 0, w, h);
+
+        float avgDepth = (tl.Z + tr.Z + bl.Z + br.Z) * 0.25f + depthBias;
+        output.Add(new ProjectedFace(texture, srcRect, destRect, matrix, avgDepth, paint));
+    }
+
+    private static SKRect R(float x, float y, float w, float h) => new(x, y, x + w, y + h);
+    private static BoxUvs HeadUv(bool o) { float ox = o ? 32 : 0; return new(R(8 + ox, 8, 8, 8), R(24 + ox, 8, 8, 8), R(16 + ox, 8, 8, 8), R(0 + ox, 8, 8, 8), R(8 + ox, 0, 8, 8), R(16 + ox, 0, 8, 8)); }
+    private static BoxUvs TorsoUv(bool o) { float oy = o ? 16 : 0; return new(R(20, 20 + oy, 8, 12), R(32, 20 + oy, 8, 12), R(28, 20 + oy, 4, 12), R(16, 20 + oy, 4, 12), R(20, 16 + oy, 8, 4), R(28, 16 + oy, 8, 4)); }
+    private static BoxUvs RightArmUv(bool o) { float oy = o ? 16 : 0; return new(R(44, 20 + oy, 4, 12), R(52, 20 + oy, 4, 12), R(48, 20 + oy, 4, 12), R(40, 20 + oy, 4, 12), R(44, 16 + oy, 4, 4), R(48, 16 + oy, 4, 4)); }
+    private static BoxUvs LeftArmUv(bool o) { float ox = o ? 16 : 0; return new(R(36 + ox, 52, 4, 12), R(44 + ox, 52, 4, 12), R(40 + ox, 52, 4, 12), R(32 + ox, 52, 4, 12), R(36 + ox, 48, 4, 4), R(40 + ox, 48, 4, 4)); }
+    private static BoxUvs RightLegUv(bool o) { float oy = o ? 16 : 0; return new(R(4, 20 + oy, 4, 12), R(12, 20 + oy, 4, 12), R(8, 20 + oy, 4, 12), R(0, 20 + oy, 4, 12), R(4, 16 + oy, 4, 4), R(8, 16 + oy, 4, 4)); }
+    private static BoxUvs LeftLegUv(bool o) { float ox = o ? -16 : 0; return new(R(20 + ox, 52, 4, 12), R(28 + ox, 52, 4, 12), R(24 + ox, 52, 4, 12), R(16 + ox, 52, 4, 12), R(20 + ox, 48, 4, 4), R(24 + ox, 48, 4, 4)); }
+    private static BoxUvs CapeUv() => new(R(12, 1, 10, 16), R(1, 1, 10, 16), R(0, 1, 1, 16), R(11, 1, 1, 16), R(1, 0, 10, 1), R(11, 0, 10, 1));
+}

@@ -1,0 +1,93 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CapeLandLauncher.Views.SplashWindow"
+        Title="CapeLand Launcher"
+        Width="280" Height="280"
+        WindowStartupLocation="CenterScreen"
+        CanResize="False"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Topmost="True">
+
+	<Window.Resources>
+		<FontFamily x:Key="MinecraftFont">avares://CapeLandLauncher/Assets/MinecraftRus.ttf#Minecraft Rus</FontFamily>
+	</Window.Resources>
+
+	<Window.Styles>
+		<Style Selector="TextBlock.pulse-status">
+			<Style.Animations>
+				<Animation Duration="0:0:1.4" IterationCount="Infinite" Easing="SineEaseInOut">
+					<KeyFrame Cue="0%">
+						<Setter Property="Opacity" Value="0.45"/>
+					</KeyFrame>
+					<KeyFrame Cue="50%">
+						<Setter Property="Opacity" Value="1.0"/>
+					</KeyFrame>
+					<KeyFrame Cue="100%">
+						<Setter Property="Opacity" Value="0.45"/>
+					</KeyFrame>
+				</Animation>
+			</Style.Animations>
+		</Style>
+	</Window.Styles>
+
+	<Border CornerRadius="140"
+	        BorderBrush="#35FFFFFF"
+	        BorderThickness="2"
+	        ClipToBounds="True"
+	        Margin="6">
+		<Border.Background>
+			<RadialGradientBrush Center="50%,35%" RadiusX="0.85" RadiusY="0.85">
+				<GradientStop Color="#161822" Offset="0"/>
+				<GradientStop Color="#08090D" Offset="1"/>
+			</RadialGradientBrush>
+		</Border.Background>
+
+		<Grid RowDefinitions="*, Auto" HorizontalAlignment="Center" VerticalAlignment="Center">
+
+			<!-- ОСНОВНОЙ БЛОК -->
+			<StackPanel Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+
+				<Border Background="#13151D"
+				        CornerRadius="20"
+				        Width="70" Height="70"
+				        BorderBrush="#25FFFFFF"
+				        BorderThickness="1.5"
+				        HorizontalAlignment="Center">
+					<Image Source="/Assets/logo.png" Stretch="Uniform" Margin="8"/>
+				</Border>
+
+
+				<TextBlock Text="CAPELAND"
+				           FontFamily="{StaticResource MinecraftFont}"
+				           Foreground="#FFFFFF"
+				           FontSize="28"
+				           FontWeight="Bold"
+				           HorizontalAlignment="Center"
+				           Margin="0,4,0,0"/>
+
+
+				<ProgressBar IsIndeterminate="True"
+				             Height="4"
+				             Width="120"
+				             CornerRadius="2"
+				             Foreground="#FFFFFF"
+				             Background="#20FFFFFF"
+				             HorizontalAlignment="Center"
+				             Margin="0,6,0,0"/>
+			</StackPanel>
+
+
+			<StackPanel Grid.Row="1" Spacing="4" HorizontalAlignment="Center" Margin="0,14,0,0">
+				<TextBlock Text="Проверка обновлений..."
+				           Classes="pulse-status"
+				           Foreground="#A1A1AA"
+				           FontSize="11"
+				           FontFamily="{StaticResource MinecraftFont}"
+				           HorizontalAlignment="Center"/>
+			</StackPanel>
+
+		</Grid>
+	</Border>
+</Window>

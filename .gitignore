@@ -1,0 +1,21 @@
+# Visual Studio / IDE
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+
+# Build results
+[Bb]in/
+[Oo]bj/
+[Rr]elease/
+[Dd]ebug/
+x64/
+x86/
+
+# Binaries and archives
+*.exe
+*.dll
+*.pdb
+*.zip
+*.tmp
