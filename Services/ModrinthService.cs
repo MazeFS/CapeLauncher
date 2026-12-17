@@ -368,6 +368,7 @@ public sealed class ModrinthService
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Log.Catch(ex, "TryDeleteFile"); }
     }
 }

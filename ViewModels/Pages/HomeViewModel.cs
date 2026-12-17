@@ -148,6 +148,16 @@ public sealed partial class HomeViewModel : ViewModelBase
         old?.Dispose();
     }
 
+    protected override void OnDisposing()
+    {
+        _statsCts?.Cancel();
+        _statsCts?.Dispose();
+        _statsCts = null;
+        ActiveInstanceIcon?.Dispose();
+        ActiveInstanceIcon = null;
+        base.OnDisposing();
+    }
+
     [RelayCommand]
     private void Play()
     {

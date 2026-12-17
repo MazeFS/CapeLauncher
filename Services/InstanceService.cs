@@ -1,5 +1,6 @@
 #nullable enable
 using CapeLandLauncher.Models;
+using CapeLandLauncher.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -109,8 +110,9 @@ public sealed class InstanceService
                 if (!includeHidden && cfg.IsHidden) continue;
                 list.Add(cfg);
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "LoadAllInstances:Deserialize");
             }
         }
 
@@ -314,9 +316,15 @@ public sealed class InstanceService
         string dir = GetInstanceDirectory(config.Id);
         if (!Directory.Exists(dir)) return;
 
-        foreach (string file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+        // Use EnumerateFiles to avoid loading all paths into memory at once
+        // Limit to 10000 files as safety measure
+        int fileCount = 0;
+        const int MaxFiles = 10000;
+        foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
         {
-            try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+            if (fileCount++ >= MaxFiles) break;
+            try { File.SetAttributes(file, FileAttributes.Normal); }
+            catch (Exception ex) { Log.Catch(ex, "DeleteInstance:SetAttributes"); }
         }
 
         for (int i = 0; i < 3; i++)
@@ -818,16 +826,18 @@ public sealed class InstanceService
 
                                 mobsKilled += fileMobKills;
                             }
-                            catch
+                            catch (Exception ex)
                             {
+                                Log.Catch(ex, "GetInstanceStats:ParseStatFile");
                             }
                         }
                     }
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "GetInstanceStats:Outer");
         }
 
         long playSeconds = instance.TotalPlayTimeSeconds > 0
@@ -858,9 +868,6 @@ public sealed class InstanceService
                itemId.Contains("cooked_", StringComparison.Ordinal) ||
                itemId.Contains("steak", StringComparison.Ordinal);
     }
-
-    public string ReadLatestLog(InstanceConfig instance) =>
-        ReadLatestLogAsync(instance).GetAwaiter().GetResult();
 
     private static long GetDirectorySize(string path)
     {
@@ -917,6 +924,7 @@ public sealed class InstanceService
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Log.Catch(ex, "TryDeleteFile"); }
     }
 }

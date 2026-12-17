@@ -2,11 +2,13 @@
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CapeLandLauncher.Models;
+using CapeLandLauncher.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SkiaSharp;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -68,7 +70,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 {
     private const string BaseSiteUrl = "https://capeland.ru";
     private readonly HttpClient _httpClient;
-    private readonly Dictionary<string, byte[]> _textureCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte[]> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<WardrobeItemViewModel> _loadedItems = new();
     private CancellationTokenSource? _loadCts;
 
@@ -103,17 +105,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     {
         Main = main;
 
-        var handler = new SocketsHttpHandler
-        {
-            ConnectTimeout = TimeSpan.FromSeconds(8),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            AutomaticDecompression = DecompressionMethods.All
-        };
-
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(15)
-        };
+        _httpClient = HttpClientPool.Shared;
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0");
 
         SyncFromMainTextures();
@@ -481,21 +473,20 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
     private async Task<byte[]?> FetchTextureBytesAsync(string url, CancellationToken ct)
     {
-        lock (_textureCache)
-        {
-            if (_textureCache.TryGetValue(url, out byte[]? cached))
-                return cached;
-        }
+        if (_textureCache.TryGetValue(url, out byte[]? cached))
+            return cached;
 
         byte[] data = await _httpClient.GetByteArrayAsync(url, ct);
         if (data.Length < 24) return null;
 
-        lock (_textureCache)
+        // Limit cache size - simple approach: clear if too large
+        if (_textureCache.Count > 120)
         {
-            if (_textureCache.Count > 120) _textureCache.Clear();
-            _textureCache[url] = data;
+            var keys = _textureCache.Keys.Take(_textureCache.Count - 80).ToArray();
+            foreach (var key in keys) _textureCache.TryRemove(key, out _);
         }
 
+        _textureCache[url] = data;
         return data;
     }
 
@@ -550,4 +541,20 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
             ? pathOrUrl
             : $"{BaseSiteUrl}{(pathOrUrl.StartsWith('/') ? "" : "/")}{pathOrUrl}";
+
+    protected override void OnDisposing()
+    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = null;
+
+        _httpClient?.Dispose();
+
+        foreach (var item in _loadedItems)
+            item.DisposeThumbnail();
+        _loadedItems.Clear();
+        VisibleItems.Clear();
+
+        base.OnDisposing();
+    }
 }

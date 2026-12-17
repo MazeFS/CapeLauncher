@@ -374,8 +374,9 @@ public sealed class VersionManifestService
                     result.Add(new LoaderVersionEntry(lat, false));
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "FetchForgeVersionsAsync:Promos");
         }
 
         return result;
@@ -1017,7 +1018,8 @@ public sealed class VersionManifestService
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Log.Catch(ex, "TryDeleteFile"); }
     }
 
     private static string GetMojangOsName() =>

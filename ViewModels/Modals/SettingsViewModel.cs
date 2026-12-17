@@ -2,6 +2,7 @@
 using CapeLandLauncher.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System;
 using System.IO;
 using System.Threading;
 
@@ -79,9 +80,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         if (!Directory.Exists(targetDir)) return;
 
-        foreach (string file in Directory.GetFiles(targetDir, "*", SearchOption.AllDirectories))
+        // Use EnumerateFiles to avoid loading all paths into memory at once
+        // Limit to 10000 files as safety measure
+        int fileCount = 0;
+        const int MaxFiles = 10000;
+        foreach (string file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
         {
-            try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+            if (fileCount++ >= MaxFiles) break;
+            try { File.SetAttributes(file, FileAttributes.Normal); }
+            catch (Exception ex) { Log.Catch(ex, "SafeDeleteDirectory:SetAttributes"); }
         }
 
         for (int i = 0; i < 3; i++)

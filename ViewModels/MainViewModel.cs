@@ -1324,7 +1324,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (!IsRemoteNewer(CurrentLauncherVersion, downloadedVersion))
         {
             IsLauncherUpdateAvailable = false;
-            try { File.Delete(newExe); } catch { }
+            try { File.Delete(newExe); } catch (Exception ex) { Log.Catch(ex, "PerformLauncherUpdateAsync:DeleteOldExe"); }
             return;
         }
 
@@ -1572,8 +1572,15 @@ del ""%~f0""
     private static void SafeDeleteDirectory(string targetDir)
     {
         if (!Directory.Exists(targetDir)) return;
-        foreach (string file in Directory.GetFiles(targetDir, "*", SearchOption.AllDirectories))
-            try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+        // Use EnumerateFiles to avoid loading all paths into memory at once
+        int fileCount = 0;
+        const int MaxFiles = 10000;
+        foreach (string file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
+        {
+            if (fileCount++ >= MaxFiles) break;
+            try { File.SetAttributes(file, FileAttributes.Normal); }
+            catch (Exception ex) { Log.Catch(ex, "SafeDeleteDirectory:SetAttributes"); }
+        }
 
         for (int i = 0; i < 3; i++)
         {
@@ -1587,11 +1594,17 @@ del ""%~f0""
         if (!Directory.Exists(targetDir)) return;
         foreach (string subDir in Directory.GetDirectories(targetDir))
         {
-            foreach (string file in Directory.GetFiles(subDir, searchPattern, SearchOption.AllDirectories))
+            // Use EnumerateFiles with limit
+            int fileCount = 0;
+            const int MaxFiles = 5000;
+            foreach (string file in Directory.EnumerateFiles(subDir, searchPattern, SearchOption.AllDirectories))
             {
-                try { File.Move(file, Path.Combine(targetDir, Path.GetFileName(file)), overwrite: true); } catch { }
+                if (fileCount++ >= MaxFiles) break;
+                try { File.Move(file, Path.Combine(targetDir, Path.GetFileName(file)), overwrite: true); }
+                catch (Exception ex) { Log.Catch(ex, "FlattenArchivesSafely:MoveFile"); }
             }
-            try { if (!Directory.EnumerateFileSystemEntries(subDir).Any()) Directory.Delete(subDir, false); } catch { }
+            try { if (!Directory.EnumerateFileSystemEntries(subDir).Any()) Directory.Delete(subDir, false); }
+            catch (Exception ex) { Log.Catch(ex, "FlattenArchivesSafely:DeleteSubDir"); }
         }
     }
 }

@@ -380,10 +380,22 @@ public sealed partial class CreateInstanceViewModel : ViewModelBase
     [RelayCommand]
     private void Close()
     {
+        DisposeResources();
+        _main.CloseActiveModal();
+    }
+
+    protected override void OnDisposing()
+    {
+        DisposeResources();
+        base.OnDisposing();
+    }
+
+    private void DisposeResources()
+    {
         _loaderCts?.Cancel();
         _loaderCts?.Dispose();
+        _loaderCts = null;
         ClearCustomIcon();
         ClearSavedIcons();
-        _main.CloseActiveModal();
     }
 }

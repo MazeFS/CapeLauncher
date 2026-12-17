@@ -229,4 +229,12 @@ public sealed partial class ProfilesViewModel : ViewModelBase
 
         IsEmpty = Groups.Count == 0;
     }
+
+    protected override void OnDisposing()
+    {
+        foreach (var tile in _allTiles)
+            tile.DisposeIcon();
+        _allTiles.Clear();
+        base.OnDisposing();
+    }
 }

@@ -116,7 +116,7 @@ public sealed partial class WorldItemViewModel : ObservableObject
 
 public sealed partial class InstanceManageViewModel : ViewModelBase
 {
-    private static readonly HttpClient ThumbHttpClient = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private readonly HttpClient _thumbHttpClient;
     private const int PageSize = 20;
 
     private readonly MainViewModel _main;
@@ -217,6 +217,8 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     {
         _main = main;
         Instance = instance;
+
+        _thumbHttpClient = HttpClientPool.Shared;
 
         _instanceName = instance.Name;
         _groupName = instance.Group;
@@ -789,7 +791,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         return hits.Select(h => new ModrinthHitViewModel(h, IsContentAlreadyInstalled(h, installedIds, normalizedNames), this)).ToList();
     }
 
-    private static async Task LoadModrinthThumbnailsAsync(List<ModrinthHitViewModel> items, CancellationToken ct)
+    private async Task LoadModrinthThumbnailsAsync(List<ModrinthHitViewModel> items, CancellationToken ct)
     {
         using var gate = new SemaphoreSlim(6);
         var tasks = items.Select(async item =>
@@ -798,7 +800,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             await gate.WaitAsync(ct);
             try
             {
-                byte[] bytes = await ThumbHttpClient.GetByteArrayAsync(item.Hit.IconUrl, ct);
+                byte[] bytes = await _thumbHttpClient.GetByteArrayAsync(item.Hit.IconUrl, ct);
                 using var ms = new MemoryStream(bytes);
                 var bmp = new Bitmap(ms);
                 if (!ct.IsCancellationRequested)
@@ -930,15 +932,29 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     [RelayCommand]
     private void Close()
     {
+        DisposeResources();
+        _main.CloseActiveModal();
+    }
+
+    protected override void OnDisposing()
+    {
+        DisposeResources();
+        base.OnDisposing();
+    }
+
+    private void DisposeResources()
+    {
         _modSearchCts?.Cancel();
         _modSearchCts?.Dispose();
+        _modSearchCts = null;
         _loaderCts?.Cancel();
         _loaderCts?.Dispose();
+        _loaderCts = null;
         ClearModrinthResults();
         ClearSavedIcons();
         var oldIcon = IconPreview;
         IconPreview = null;
         oldIcon?.Dispose();
-        _main.CloseActiveModal();
+        _thumbHttpClient?.Dispose();
     }
 }

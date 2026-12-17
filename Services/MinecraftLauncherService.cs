@@ -245,8 +245,16 @@ public sealed class MinecraftLauncherService
         string runtimeDir = Path.Combine(_sharedPath, "runtime");
         if (!Directory.Exists(runtimeDir)) return false;
 
-        return Directory.GetFiles(runtimeDir, exeName, SearchOption.AllDirectories)
-            .Any(p => GetJavaMajorFromReleaseFile(p) == requiredMajor);
+        // Use EnumerateFiles with limit to avoid memory issues
+        int fileCount = 0;
+        const int MaxFiles = 100;
+        foreach (string file in Directory.EnumerateFiles(runtimeDir, exeName, SearchOption.AllDirectories))
+        {
+            if (fileCount++ >= MaxFiles) break;
+            if (GetJavaMajorFromReleaseFile(file) == requiredMajor)
+                return true;
+        }
+        return false;
     }
 
     private static bool IsAsciiPath(string path)
@@ -719,9 +727,10 @@ public sealed class MinecraftLauncherService
         {
             await WaitForGameStartupAsync(process, gameDir, gameLogPath, crashLogPath, onProgress, cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
-            try { process.Dispose(); } catch { }
+            try { process.Dispose(); } catch (Exception disposeEx) { Log.Catch(disposeEx, "LaunchUnixAsync:Dispose"); }
+            Log.Catch(ex, "LaunchUnixAsync:WaitForGameStartupAsync");
             throw;
         }
     }
@@ -823,7 +832,7 @@ public sealed class MinecraftLauncherService
                     try { logWriter.Dispose(); } catch { }
                 }
             }
-            try { process.Dispose(); } catch { }
+            try { process.Dispose(); } catch (Exception disposeEx) { Log.Catch(disposeEx, "LaunchWindowsAsync:Start:Dispose"); }
             throw new Exception($"Не удалось запустить Java ({javaPath}): {ex.Message}");
         }
 
@@ -833,17 +842,18 @@ public sealed class MinecraftLauncherService
         {
             await WaitForGameStartupAsync(process, gameDir, gameLogPath, crashLogPath, onProgress, cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
             lock (logLock)
             {
                 if (!writerDisposed)
                 {
                     writerDisposed = true;
-                    try { logWriter.Dispose(); } catch { }
+                    try { logWriter.Dispose(); } catch (Exception disposeEx) { Log.Catch(disposeEx, "LaunchWindowsAsync:Wait:LogWriterDispose"); }
                 }
             }
-            try { process.Dispose(); } catch { }
+            try { process.Dispose(); } catch (Exception disposeEx) { Log.Catch(disposeEx, "LaunchWindowsAsync:Wait:ProcessDispose"); }
+            Log.Catch(ex, "LaunchWindowsAsync:WaitForGameStartupAsync");
             throw;
         }
     }
@@ -1750,6 +1760,7 @@ public sealed class MinecraftLauncherService
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Log.Catch(ex, "TryDeleteFile"); }
     }
 }

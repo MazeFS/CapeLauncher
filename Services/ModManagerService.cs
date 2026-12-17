@@ -18,21 +18,8 @@ public sealed class ModManagerService
 
     public ModManagerService()
     {
-        var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = true,
-            CookieContainer = new CookieContainer(),
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
-            ConnectTimeout = TimeSpan.FromSeconds(15),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            MaxConnectionsPerServer = 8
-        };
-
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = Timeout.InfiniteTimeSpan
-        };
-
+        // Use shared download client (infinite timeout, connection pooling)
+        _httpClient = HttpClientPool.Downloads;
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
     }
@@ -500,7 +487,8 @@ public sealed class ModManagerService
 
                 if (!OperatingSystem.IsWindows() && entry.Mode != UnixFileMode.None)
                 {
-                    try { File.SetUnixFileMode(fullDestinationPath, entry.Mode); } catch { }
+                    try { File.SetUnixFileMode(fullDestinationPath, entry.Mode); }
+                    catch (Exception ex) { Log.Catch(ex, "ExtractTarGzSafely:SetUnixFileMode"); }
                 }
             }
         }
@@ -596,6 +584,7 @@ public sealed class ModManagerService
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Log.Catch(ex, "TryDeleteFile"); }
     }
 }

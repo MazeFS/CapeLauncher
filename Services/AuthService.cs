@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using CapeLandLauncher.Services;
 
 namespace CapeLandLauncher.Services;
 
@@ -42,17 +43,8 @@ public sealed class AuthService
         _cachedSkinPath = Path.Combine(_cacheDir, "skin.png");
         _cachedCapePath = Path.Combine(_cacheDir, "cape.png");
 
-        var handler = new SocketsHttpHandler
-        {
-            ConnectTimeout = TimeSpan.FromSeconds(8),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            AutomaticDecompression = DecompressionMethods.All
-        };
-
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(15)
-        };
+        // Use shared pool client for general API calls
+        _httpClient = HttpClientPool.Shared;
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
     }
@@ -173,8 +165,9 @@ public sealed class AuthService
                 skin = downloadedSkin;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "RefreshAndCacheTexturesAsync:SkinDownload");
         }
 
         if (!string.IsNullOrWhiteSpace(profile.CapeUrl))
@@ -189,8 +182,9 @@ public sealed class AuthService
                     cape = downloadedCape;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "RefreshAndCacheTexturesAsync:CapeDownload");
             }
         }
         else
@@ -353,8 +347,9 @@ public sealed class AuthService
             if (doc.RootElement.TryGetProperty("error", out var err))
                 return err.GetString() ?? $"Ошибка {(int)code}";
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "ExtractError");
         }
         return $"Ошибка сервера ({(int)code})";
     }
@@ -377,20 +372,29 @@ public sealed class AuthService
             File.WriteAllBytes(tmp, data);
             File.Move(tmp, path, overwrite: true);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "SaveToCache");
         }
     }
 
     private static byte[]? ReadFileIfExists(string path)
     {
         try { return File.Exists(path) ? File.ReadAllBytes(path) : null; }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "ReadFileIfExists");
+            return null;
+        }
     }
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "TryDeleteFile");
+        }
     }
 
     private static bool IsJwtExpired(string token)
@@ -455,11 +459,44 @@ public sealed class AuthService
         return SHA256.HashData(Encoding.UTF8.GetBytes(material));
     }
 
+    private byte[] GetOrCreateFallbackKey(string sessionDir)
+    {
+        string fallbackKeyPath = Path.Combine(sessionDir, "session.key");
+        if (File.Exists(fallbackKeyPath))
+        {
+            try { return File.ReadAllBytes(fallbackKeyPath); } catch { }
+        }
+
+        byte[] newKey = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            Directory.CreateDirectory(sessionDir);
+            File.WriteAllBytes(fallbackKeyPath, newKey);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(fallbackKeyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch { }
+        return newKey;
+    }
+
+    private byte[] GetDecryptionKey(string sessionDir)
+    {
+        byte[] deviceKey = DeriveDeviceKey();
+        byte[] fallbackKey = GetOrCreateFallbackKey(sessionDir);
+
+        // Combine both keys for defense in depth
+        byte[] combined = new byte[64];
+        Buffer.BlockCopy(deviceKey, 0, combined, 0, 32);
+        Buffer.BlockCopy(fallbackKey, 0, combined, 32, 32);
+        return SHA256.HashData(combined);
+    }
+
     private void SaveEncryptedSession(UserProfile profile)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_sessionFilePath)!);
+            string sessionDir = Path.GetDirectoryName(_sessionFilePath)!;
+            Directory.CreateDirectory(sessionDir);
             string json = JsonSerializer.Serialize(profile);
             byte[] plainBytes = Encoding.UTF8.GetBytes(json);
             byte[] nonce = new byte[12];
@@ -467,7 +504,8 @@ public sealed class AuthService
             byte[] tag = new byte[16];
             byte[] cipherBytes = new byte[plainBytes.Length];
 
-            using (var aes = new AesGcm(DeriveDeviceKey(), 16))
+            byte[] key = GetDecryptionKey(sessionDir);
+            using (var aes = new AesGcm(key, 16))
                 aes.Encrypt(nonce, plainBytes, cipherBytes, tag);
 
             byte[] finalData = new byte[28 + cipherBytes.Length];
@@ -482,8 +520,9 @@ public sealed class AuthService
 
             File.Move(tmp, _sessionFilePath, overwrite: true);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "SaveEncryptedSession");
         }
     }
 
@@ -500,12 +539,29 @@ public sealed class AuthService
             byte[] cipherBytes = data[28..];
             byte[] plainBytes = new byte[cipherBytes.Length];
 
-            using var aes = new AesGcm(DeriveDeviceKey(), 16);
-            aes.Decrypt(nonce, cipherBytes, tag, plainBytes);
+            string sessionDir = Path.GetDirectoryName(_sessionFilePath)!;
+            byte[] key = GetDecryptionKey(sessionDir);
+
+            try
+            {
+                using var aes = new AesGcm(key, 16);
+                aes.Decrypt(nonce, cipherBytes, tag, plainBytes);
+            }
+            catch
+            {
+                // Fallback to old device-only key for backward compatibility
+                using var aesOld = new AesGcm(DeriveDeviceKey(), 16);
+                aesOld.Decrypt(nonce, cipherBytes, tag, plainBytes);
+                
+                // Re-encrypt with new combined key
+                SaveEncryptedSession(JsonSerializer.Deserialize<UserProfile>(Encoding.UTF8.GetString(plainBytes))!);
+            }
+
             return JsonSerializer.Deserialize<UserProfile>(Encoding.UTF8.GetString(plainBytes));
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "LoadEncryptedSession");
             return null;
         }
     }
