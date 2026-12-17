@@ -1,19 +1,22 @@
-﻿using System;
+﻿#nullable enable
+using System;
 using Avalonia;
 
 namespace CapeLandLauncher;
 
-internal class Program
+internal sealed class Program
 {
-    // Главная точка входа
     [STAThread]
     public static void Main(string[] args) => BuildAvaloniaApp()
         .StartWithClassicDesktopLifetime(args);
 
-    // Конфигурация Avalonia 11
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .With(new X11PlatformOptions
+            {
+                WmClass = "capeland-launcher"
+            })
             .WithInterFont()
             .LogToTrace();
 }

@@ -19,7 +19,8 @@ public enum SkinAnimationMode
     Idle,
     Walk,
     Wave,
-    LookAround
+    LookAround,
+    Inspect
 }
 
 public sealed class Skin3DControl : Panel
@@ -38,6 +39,12 @@ public sealed class Skin3DControl : Panel
 
     public static readonly StyledProperty<bool> IsRenderingActiveProperty =
         AvaloniaProperty.Register<Skin3DControl, bool>(nameof(IsRenderingActive), true);
+
+    public static readonly StyledProperty<int> InspectTriggerProperty =
+        AvaloniaProperty.Register<Skin3DControl, int>(nameof(InspectTrigger));
+
+    public static readonly StyledProperty<bool> TrackMouseProperty =
+        AvaloniaProperty.Register<Skin3DControl, bool>(nameof(TrackMouse), true);
 
     public byte[]? SkinBytes
     {
@@ -69,6 +76,18 @@ public sealed class Skin3DControl : Panel
         set => SetValue(IsRenderingActiveProperty, value);
     }
 
+    public int InspectTrigger
+    {
+        get => GetValue(InspectTriggerProperty);
+        set => SetValue(InspectTriggerProperty, value);
+    }
+
+    public bool TrackMouse
+    {
+        get => GetValue(TrackMouseProperty);
+        set => SetValue(TrackMouseProperty, value);
+    }
+
     private static readonly SKPaint PaintFront = CreateShadePaint(1.00f);
     private static readonly SKPaint PaintTop = CreateShadePaint(0.95f);
     private static readonly SKPaint PaintSide = CreateShadePaint(0.87f);
@@ -78,6 +97,9 @@ public sealed class Skin3DControl : Panel
 
     private readonly Image _viewport;
     private readonly List<ProjectedFace> _faces = new(96);
+    private readonly SKPaint _effectPaint = new() { IsAntialias = true };
+
+    private TopLevel? _topLevel;
     private SKBitmap? _skinBitmap;
     private SKBitmap? _capeBitmap;
     private SKSurface? _skSurface;
@@ -90,19 +112,28 @@ public sealed class Skin3DControl : Panel
 
     private float _yaw = 22f;
     private float _pitch = 8f;
+    private float _inspectYawOffset;
     private bool _isDragging;
     private bool _hasMovedWhilePressed;
     private Point _pressPos;
     private Point _lastPointerPos;
 
+    private float _mouseNormX;
+    private float _mouseNormY;
+    private float _smoothGlowX;
+    private float _smoothGlowY;
+    private double _lastMouseMoveSec = -10.0;
+
     private readonly Stopwatch _animClock = Stopwatch.StartNew();
     private double _lastFrameTime;
+    private double _inspectStartTime;
     private readonly Random _rng = new();
 
     private SkinAnimationMode _currentMode = SkinAnimationMode.Idle;
     private double _nextModeSwitchTime = 6.5;
 
     private float _bobY;
+    private float _bodyYaw, _bodyPitch;
     private float _headYaw, _headPitch;
     private float _leftArmX, _leftArmZ, _rightArmX, _rightArmZ;
     private float _leftLegX, _rightLegX;
@@ -127,6 +158,16 @@ public sealed class Skin3DControl : Panel
         Children.Add(_viewport);
     }
 
+    public void TriggerInspect()
+    {
+        double now = _animClock.Elapsed.TotalSeconds;
+        _currentMode = SkinAnimationMode.Inspect;
+        _inspectStartTime = now;
+        _inspectYawOffset = 0f;
+        _nextModeSwitchTime = now + 9.0;
+        ScheduleNextFrame();
+    }
+
     private static SKPaint CreateShadePaint(float brightness)
     {
         var filter = SKColorFilter.CreateColorMatrix(new[]
@@ -136,7 +177,7 @@ public sealed class Skin3DControl : Panel
             0, 0, brightness, 0, 0,
             0, 0, 0, 1, 0
         });
-        return new SKPaint { IsAntialias = true, ColorFilter = filter };
+        return new SKPaint { IsAntialias = false, ColorFilter = filter };
     }
 
     private static SKBitmap CreateProceduralSteveBitmap()
@@ -192,6 +233,14 @@ public sealed class Skin3DControl : Panel
     {
         base.OnAttachedToVisualTree(e);
         _isAttached = true;
+
+        _topLevel = TopLevel.GetTopLevel(this);
+        if (_topLevel != null)
+        {
+            _topLevel.PointerMoved += OnTopLevelPointerMoved;
+            _topLevel.PointerExited += OnTopLevelPointerExited;
+        }
+
         _skinBitmap ??= DecodeBytes(SkinBytes) ?? CreateProceduralSteveBitmap();
         _capeBitmap ??= DecodeBytes(CapeBytes);
         _lastFrameTime = _animClock.Elapsed.TotalSeconds;
@@ -204,6 +253,14 @@ public sealed class Skin3DControl : Panel
         base.OnDetachedFromVisualTree(e);
         _isAttached = false;
         _frameScheduled = false;
+
+        if (_topLevel != null)
+        {
+            _topLevel.PointerMoved -= OnTopLevelPointerMoved;
+            _topLevel.PointerExited -= OnTopLevelPointerExited;
+            _topLevel = null;
+        }
+
         _viewport.Source = null;
 
         _skSurface?.Dispose();
@@ -217,6 +274,30 @@ public sealed class Skin3DControl : Panel
         _skinBitmap = null;
         _capeBitmap?.Dispose();
         _capeBitmap = null;
+    }
+
+    private void OnTopLevelPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!TrackMouse || !_isAttached || !IsRenderingActive || Bounds.Width < 16 || Bounds.Height < 16)
+            return;
+
+        Point pos = e.GetPosition(this);
+        double headCenterX = Bounds.Width * 0.5;
+        double headCenterY = Bounds.Height * 0.30;
+
+        double normX = Math.Clamp((pos.X - headCenterX) / Math.Max(180.0, Bounds.Width * 0.85), -1.0, 1.0);
+        double normY = Math.Clamp((pos.Y - headCenterY) / Math.Max(160.0, Bounds.Height * 0.75), -1.0, 1.0);
+
+        _mouseNormX = (float)normX;
+        _mouseNormY = (float)normY;
+        _lastMouseMoveSec = _animClock.Elapsed.TotalSeconds;
+    }
+
+    private void OnTopLevelPointerExited(object? sender, PointerEventArgs e)
+    {
+        _lastMouseMoveSec = -10.0;
+        _mouseNormX = 0f;
+        _mouseNormY = 0f;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -236,6 +317,10 @@ public sealed class Skin3DControl : Panel
             _capeBitmap = DecodeBytes(CapeBytes);
             old?.Dispose();
             RenderFrame();
+        }
+        else if (change.Property == InspectTriggerProperty && change.GetNewValue<int>() > 0)
+        {
+            TriggerInspect();
         }
         else if (change.Property == IsRenderingActiveProperty && IsRenderingActive)
         {
@@ -274,6 +359,11 @@ public sealed class Skin3DControl : Panel
         base.OnPointerPressed(e);
         _isDragging = true;
         _hasMovedWhilePressed = false;
+        if (_currentMode == SkinAnimationMode.Inspect)
+        {
+            _currentMode = SkinAnimationMode.Idle;
+            _inspectYawOffset = 0f;
+        }
         _pressPos = e.GetPosition(this);
         _lastPointerPos = _pressPos;
         e.Pointer.Capture(this);
@@ -313,12 +403,21 @@ public sealed class Skin3DControl : Panel
         _lastFrameTime = nowSec;
         float t = (float)nowSec;
 
-        if (EnableRareAnimations && nowSec >= _nextModeSwitchTime)
+        if (_currentMode == SkinAnimationMode.Inspect)
+        {
+            double elapsed = nowSec - _inspectStartTime;
+            if (elapsed >= 2.2)
+            {
+                _currentMode = SkinAnimationMode.Idle;
+                _inspectYawOffset = 0f;
+            }
+        }
+        else if (EnableRareAnimations && nowSec >= _nextModeSwitchTime)
         {
             if (_currentMode != SkinAnimationMode.Idle)
             {
                 _currentMode = SkinAnimationMode.Idle;
-                _nextModeSwitchTime = nowSec + 7.5 + _rng.NextDouble() * 5.0;
+                _nextModeSwitchTime = nowSec + 7.0 + _rng.NextDouble() * 4.5;
             }
             else
             {
@@ -333,47 +432,96 @@ public sealed class Skin3DControl : Panel
             }
         }
 
-        float breath = MathF.Sin(t * 2.1f);
+        float breath = MathF.Sin(t * 2.0f);
         float targetBobY = breath * 0.14f;
-        float targetHeadYaw = MathF.Sin(t * 0.75f) * 0.08f;
-        float targetHeadPitch = MathF.Sin(t * 1.1f) * 0.035f + breath * 0.02f;
-        float targetLeftArmX = MathF.Sin(t * 1.8f) * 0.06f;
-        float targetLeftArmZ = -0.055f - breath * 0.015f;
-        float targetRightArmX = -MathF.Sin(t * 1.8f) * 0.06f;
-        float targetRightArmZ = 0.055f + breath * 0.015f;
+        float targetBodyYaw = MathF.Sin(t * 0.65f) * 0.03f;
+        float targetBodyPitch = breath * 0.015f;
+        float targetHeadYaw = MathF.Sin(t * 0.85f) * 0.07f;
+        float targetHeadPitch = MathF.Sin(t * 1.15f) * 0.035f + breath * 0.02f;
+        float targetLeftArmX = MathF.Sin(t * 1.7f) * 0.06f;
+        float targetLeftArmZ = -0.06f - breath * 0.018f;
+        float targetRightArmX = -MathF.Sin(t * 1.7f) * 0.06f;
+        float targetRightArmZ = 0.06f + breath * 0.018f;
         float targetLeftLegX = 0f;
         float targetRightLegX = 0f;
-        float targetCapeX = -0.15f - MathF.Sin(t * 1.9f) * 0.05f;
+        float targetCapeX = -0.16f - MathF.Sin(t * 1.85f) * 0.055f;
+        _inspectYawOffset = 0f;
 
         switch (_currentMode)
         {
             case SkinAnimationMode.Walk:
-                float phase = t * 4.6f;
-                float swing = MathF.Sin(phase) * 0.56f;
-                targetBobY = -MathF.Abs(MathF.Cos(phase)) * 0.45f;
+                float phase = t * 4.8f;
+                float swing = MathF.Sin(phase) * 0.58f;
+                targetBobY = -MathF.Abs(MathF.Cos(phase)) * 0.42f;
+                targetBodyYaw = MathF.Sin(phase) * 0.075f;
+                targetBodyPitch = -0.05f;
                 targetLeftArmX = swing;
                 targetRightArmX = -swing;
                 targetLeftLegX = -swing * 0.88f;
                 targetRightLegX = swing * 0.88f;
-                targetHeadPitch = MathF.Sin(phase * 2f) * 0.04f;
-                targetCapeX = -0.35f - MathF.Abs(MathF.Sin(phase)) * 0.14f;
+                targetHeadPitch = MathF.Sin(phase * 2f) * 0.045f + 0.04f;
+                targetCapeX = -0.38f - MathF.Abs(MathF.Sin(phase)) * 0.16f;
                 break;
 
             case SkinAnimationMode.LookAround:
-                targetHeadYaw = MathF.Sin(t * 1.4f) * 0.42f;
-                targetHeadPitch = MathF.Cos(t * 1.0f) * 0.11f;
+                float lookWave = MathF.Sin(t * 1.55f);
+                targetHeadYaw = lookWave * 0.45f;
+                targetHeadPitch = MathF.Cos(t * 1.1f) * 0.12f;
+                targetBodyYaw = lookWave * 0.14f;
                 break;
 
             case SkinAnimationMode.Wave:
-                targetHeadYaw = -0.18f;
-                targetHeadPitch = -0.06f;
-                targetRightArmX = 2.38f;
-                targetRightArmZ = 0.28f + MathF.Sin(t * 7.5f) * 0.26f;
+                targetBodyYaw = -0.08f;
+                targetBodyPitch = 0.03f;
+                targetHeadYaw = -0.16f;
+                targetHeadPitch = -0.05f;
+                targetRightArmX = 2.42f;
+                targetRightArmZ = 0.30f + MathF.Sin(t * 7.8f) * 0.28f;
+                targetLeftArmZ = -0.10f;
+                break;
+
+            case SkinAnimationMode.Inspect:
+                float p = Math.Clamp((float)((nowSec - _inspectStartTime) / 2.2), 0f, 1f);
+                float spinEase = p < 0.5f
+                    ? 4f * p * p * p
+                    : 1f - MathF.Pow(-2f * p + 2f, 3f) / 2f;
+                _inspectYawOffset = 360f * spinEase;
+
+                float pose = MathF.Sin(p * MathF.PI);
+                targetBobY = 0.18f * pose;
+                targetBodyPitch = -0.04f * pose;
+                targetHeadYaw = MathF.Sin(p * MathF.PI * 2f) * 0.32f;
+                targetHeadPitch = 0.16f * pose;
+                targetRightArmX = 0.72f * pose;
+                targetRightArmZ = 0.28f * pose + 0.06f;
+                targetLeftArmX = -0.22f * pose;
+                targetLeftArmZ = -0.18f * pose - 0.06f;
+                targetCapeX = -0.16f - 0.28f * pose;
                 break;
         }
 
-        float smooth = 1f - MathF.Exp(-7.5f * dt);
+        bool mouseActive = TrackMouse && !_isDragging && (nowSec - _lastMouseMoveSec) < 3.5;
+        if (mouseActive && _currentMode is SkinAnimationMode.Idle or SkinAnimationMode.Walk)
+        {
+            float yawRad = _yaw * (MathF.PI / 180f);
+            float facingFactor = MathF.Cos(yawRad);
+            if (facingFactor > -0.20f)
+            {
+                float weight = Math.Clamp((facingFactor + 0.20f) / 0.55f, 0f, 1f);
+                targetHeadYaw = _mouseNormX * 0.46f * weight;
+                targetHeadPitch = -_mouseNormY * 0.30f * weight;
+                if (_currentMode == SkinAnimationMode.Idle)
+                {
+                    targetBodyYaw = _mouseNormX * 0.11f * weight;
+                    targetBodyPitch = -_mouseNormY * 0.05f * weight;
+                }
+            }
+        }
+
+        float smooth = 1f - MathF.Exp(-8.5f * dt);
         _bobY += (targetBobY - _bobY) * smooth;
+        _bodyYaw += (targetBodyYaw - _bodyYaw) * smooth;
+        _bodyPitch += (targetBodyPitch - _bodyPitch) * smooth;
         _headYaw += (targetHeadYaw - _headYaw) * smooth;
         _headPitch += (targetHeadPitch - _headPitch) * smooth;
         _leftArmX += (targetLeftArmX - _leftArmX) * smooth;
@@ -383,6 +531,12 @@ public sealed class Skin3DControl : Panel
         _leftLegX += (targetLeftLegX - _leftLegX) * smooth;
         _rightLegX += (targetRightLegX - _rightLegX) * smooth;
         _capeX += (targetCapeX - _capeX) * smooth;
+
+        float glowTargetX = mouseActive ? _mouseNormX : MathF.Sin(t * 0.4f) * 0.2f;
+        float glowTargetY = mouseActive ? _mouseNormY : MathF.Cos(t * 0.35f) * 0.15f;
+        float glowSmooth = 1f - MathF.Exp(-3.5f * dt);
+        _smoothGlowX += (glowTargetX - _smoothGlowX) * glowSmooth;
+        _smoothGlowY += (glowTargetY - _smoothGlowY) * glowSmooth;
     }
 
     private void RenderFrame()
@@ -421,9 +575,16 @@ public sealed class Skin3DControl : Panel
         var canvas = _skSurface.Canvas;
         canvas.Clear(SKColors.Transparent);
 
+        float scale = MathF.Min(pxW / 24f, pxH / 38f);
+        if (scale > 0.1f)
+        {
+            DrawDynamicBackdropGlow(canvas, pxW, pxH, (float)nowSec);
+            DrawGroundShadow(canvas, pxW, pxH, scale);
+        }
+
         float autoYaw = _isDragging
             ? _yaw
-            : _yaw + MathF.Sin((float)nowSec * 0.55f) * 7f;
+            : _yaw + _inspectYawOffset + MathF.Sin((float)nowSec * 0.55f) * 6f;
 
         DrawCharacter(canvas, pxW, pxH, _skinBitmap, _capeBitmap, autoYaw, _pitch);
 
@@ -438,6 +599,78 @@ public sealed class Skin3DControl : Panel
         _viewport.Source = target;
     }
 
+    private void DrawDynamicBackdropGlow(SKCanvas canvas, int pxW, int pxH, float t)
+    {
+        float gx = pxW * 0.5f + _smoothGlowX * (pxW * 0.06f);
+        float gy = pxH * 0.45f + _smoothGlowY * (pxH * 0.04f) + _bobY * 2.5f;
+        float radius = MathF.Min(pxW, pxH) * 0.46f;
+        float pulse = 1.0f + 0.14f * MathF.Sin(t * 1.4f);
+
+        byte centerAlpha = (byte)Math.Clamp(MathF.Round(22f * pulse), 12, 30);
+        byte midAlpha = (byte)Math.Clamp(MathF.Round(8f * pulse), 4, 14);
+
+        using var shader = SKShader.CreateRadialGradient(
+            new SKPoint(gx, gy),
+            radius,
+            new[]
+            {
+                new SKColor(195, 210, 245, centerAlpha),
+                new SKColor(140, 160, 215, midAlpha),
+                SKColors.Transparent
+            },
+            new[] { 0f, 0.55f, 1f },
+            SKShaderTileMode.Clamp);
+
+        _effectPaint.Shader = shader;
+        canvas.DrawCircle(gx, gy, radius, _effectPaint);
+        _effectPaint.Shader = null;
+    }
+
+    private void DrawGroundShadow(SKCanvas canvas, int pxW, int pxH, float scale)
+    {
+        float footX = pxW * 0.5f;
+        float footY = pxH * 0.51f + 16.5f * scale;
+        float lift = Math.Max(0f, -_bobY);
+        float shrink = Math.Clamp(1.0f - lift * 0.12f, 0.78f, 1.05f);
+        float radiusX = 7.4f * scale * shrink;
+        byte shadowAlpha = (byte)Math.Clamp(MathF.Round(92f * shrink), 40, 105);
+
+        canvas.Save();
+        canvas.Translate(footX, footY);
+        canvas.Scale(1.0f, 0.32f);
+
+        using var shader = SKShader.CreateRadialGradient(
+            new SKPoint(0, 0),
+            radiusX,
+            new[]
+            {
+                new SKColor(0, 0, 0, shadowAlpha),
+                new SKColor(0, 0, 0, (byte)(shadowAlpha / 2)),
+                SKColors.Transparent
+            },
+            new[] { 0f, 0.48f, 1f },
+            SKShaderTileMode.Clamp);
+
+        _effectPaint.Shader = shader;
+        canvas.DrawCircle(0, 0, radiusX, _effectPaint);
+        _effectPaint.Shader = null;
+        canvas.Restore();
+    }
+
+    private static bool IsSlimSkin(SKBitmap skin)
+    {
+        if (skin.Height < skin.Width || skin.Width < 64) return false;
+        int s = Math.Max(1, skin.Width / 64);
+        if (skin.GetPixel(44 * s, 20 * s).Alpha == 0) return false;
+
+        for (int y = 20; y < 32; y++)
+        {
+            if (skin.GetPixel(54 * s, y * s).Alpha != 0) return false;
+            if (skin.GetPixel(55 * s, y * s).Alpha != 0) return false;
+        }
+        return true;
+    }
+
     private void DrawCharacter(SKCanvas canvas, int pxW, int pxH, SKBitmap skin, SKBitmap? cape, float yawDeg, float pitchDeg)
     {
         float scale = MathF.Min(pxW / 24f, pxH / 38f);
@@ -449,64 +682,79 @@ public sealed class Skin3DControl : Panel
         float yaw = yawDeg * (MathF.PI / 180f);
         float pitch = pitchDeg * (MathF.PI / 180f);
         var viewRot = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateRotationX(pitch);
+        var upperBodyRot = Matrix4x4.CreateRotationY(_bodyYaw) * Matrix4x4.CreateRotationX(_bodyPitch) * viewRot;
 
         float uvScale = Math.Max(1f, skin.Width / 64f);
         _faces.Clear();
 
+        bool hasSecondLayer = skin.Height >= skin.Width;
+        bool isLegacy32 = skin.Height * 2 == skin.Width;
+        bool isSlim = IsSlimSkin(skin);
+        float armW = isSlim ? 3f : 4f;
+        float armPivotX = isSlim ? 5.50f : 6.00f;
+
         var headPivot = new Vector3(0, -8, 0);
         var headRot = Matrix4x4.CreateRotationY(_headYaw) * Matrix4x4.CreateRotationX(_headPitch);
         AddBoxFaces(_faces, skin, uvScale, new Vector3(0, -4, 0), new Vector3(8, 8, 8), 0f,
-            headPivot, headRot, viewRot, cx, cy, scale, HeadUv(false), 0f);
-        if (skin.Height >= 64)
+            headPivot, headRot, upperBodyRot, cx, cy, scale, HeadUv(false), 0f);
+        if (hasSecondLayer)
             AddBoxFaces(_faces, skin, uvScale, new Vector3(0, -4, 0), new Vector3(8, 8, 8), 0.36f,
-                headPivot, headRot, viewRot, cx, cy, scale, HeadUv(true), 0.05f);
+                headPivot, headRot, upperBodyRot, cx, cy, scale, HeadUv(true), 0.05f);
 
         var torsoPivot = new Vector3(0, -2, 0);
         AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 0, 0), new Vector3(8, 12, 4), 0f,
-            torsoPivot, Matrix4x4.Identity, viewRot, cx, cy, scale, TorsoUv(false), 0f);
-        if (skin.Height >= 64)
+            torsoPivot, Matrix4x4.Identity, upperBodyRot, cx, cy, scale, TorsoUv(false), 0f);
+        if (hasSecondLayer)
             AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 0, 0), new Vector3(8, 12, 4), 0.24f,
-                torsoPivot, Matrix4x4.Identity, viewRot, cx, cy, scale, TorsoUv(true), 0.05f);
+                torsoPivot, Matrix4x4.Identity, upperBodyRot, cx, cy, scale, TorsoUv(true), 0.05f);
 
-        var rArmPivot = new Vector3(-6.04f, -6, 0);
+        var rArmPivot = new Vector3(-armPivotX, -6, 0);
         var rArmRot = Matrix4x4.CreateRotationZ(_rightArmZ) * Matrix4x4.CreateRotationX(_rightArmX);
-        AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0f,
-            rArmPivot, rArmRot, viewRot, cx, cy, scale, RightArmUv(false), 0f);
-        if (skin.Height >= 64)
-            AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0.24f,
-                rArmPivot, rArmRot, viewRot, cx, cy, scale, RightArmUv(true), 0.05f);
+        var rArmBaseUv = isSlim ? RightArmSlimUv(false) : RightArmUv(false);
+        AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(armW, 12, 4), 0f,
+            rArmPivot, rArmRot, upperBodyRot, cx, cy, scale, rArmBaseUv, 0f);
+        if (hasSecondLayer)
+        {
+            var rArmOverUv = isSlim ? RightArmSlimUv(true) : RightArmUv(true);
+            AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(armW, 12, 4), 0.24f,
+                rArmPivot, rArmRot, upperBodyRot, cx, cy, scale, rArmOverUv, 0.05f);
+        }
 
-        var lArmPivot = new Vector3(6.04f, -6, 0);
+        var lArmPivot = new Vector3(armPivotX, -6, 0);
         var lArmRot = Matrix4x4.CreateRotationZ(_leftArmZ) * Matrix4x4.CreateRotationX(_leftArmX);
-        AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0f,
-            lArmPivot, lArmRot, viewRot, cx, cy, scale, LeftArmUv(false), 0f);
-        if (skin.Height >= 64)
-            AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(4, 12, 4), 0.24f,
-                lArmPivot, lArmRot, viewRot, cx, cy, scale, LeftArmUv(true), 0.05f);
+        var lArmBaseUv = isLegacy32 ? RightArmUv(false) : (isSlim ? LeftArmSlimUv(false) : LeftArmUv(false));
+        AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(armW, 12, 4), 0f,
+            lArmPivot, lArmRot, upperBodyRot, cx, cy, scale, lArmBaseUv, 0f);
+        if (hasSecondLayer)
+        {
+            var lArmOverUv = isSlim ? LeftArmSlimUv(true) : LeftArmUv(true);
+            AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 4, 0), new Vector3(armW, 12, 4), 0.24f,
+                lArmPivot, lArmRot, upperBodyRot, cx, cy, scale, lArmOverUv, 0.05f);
+        }
 
-        var rLegPivot = new Vector3(-2.02f, 4, 0);
+        var rLegPivot = new Vector3(-2.00f, 4, 0);
         var rLegRot = Matrix4x4.CreateRotationX(_rightLegX);
         AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0f,
             rLegPivot, rLegRot, viewRot, cx, cy, scale, RightLegUv(false), 0f);
-        if (skin.Height >= 64)
+        if (hasSecondLayer)
             AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0.24f,
                 rLegPivot, rLegRot, viewRot, cx, cy, scale, RightLegUv(true), 0.05f);
 
-        var lLegPivot = new Vector3(2.02f, 4, 0);
+        var lLegPivot = new Vector3(2.00f, 4, 0);
         var lLegRot = Matrix4x4.CreateRotationX(_leftLegX);
         AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0f,
-            lLegPivot, lLegRot, viewRot, cx, cy, scale, LeftLegUv(false), 0f);
-        if (skin.Height >= 64)
+            lLegPivot, lLegRot, viewRot, cx, cy, scale, isLegacy32 ? RightLegUv(false) : LeftLegUv(false), 0f);
+        if (hasSecondLayer)
             AddBoxFaces(_faces, skin, uvScale, new Vector3(0, 6, 0), new Vector3(4, 12, 4), 0.24f,
                 lLegPivot, lLegRot, viewRot, cx, cy, scale, LeftLegUv(true), 0.05f);
 
         if (cape != null)
         {
             float capeUvScale = Math.Max(1f, cape.Width / 64f);
-            var capePivot = new Vector3(0, -8, -2.7f);
+            var capePivot = new Vector3(0, -8, -2.5f);
             var capeRot = Matrix4x4.CreateRotationX(_capeX);
             AddBoxFaces(_faces, cape, capeUvScale, new Vector3(0, 8, -0.5f), new Vector3(10, 16, 1), 0f,
-                capePivot, capeRot, viewRot, cx, cy, scale, CapeUv(), -0.15f);
+                capePivot, capeRot, upperBodyRot, cx, cy, scale, CapeUv(), -0.15f);
         }
 
         _faces.Sort(DepthComparison);
@@ -579,7 +827,7 @@ public sealed class Skin3DControl : Panel
         );
 
         var srcRect = new SKRect(baseUv.Left * uvScale, baseUv.Top * uvScale, baseUv.Right * uvScale, baseUv.Bottom * uvScale);
-        var destRect = new SKRect(0, 0, w, h);
+        var destRect = new SKRect(-0.03f, -0.03f, w + 0.03f, h + 0.03f);
 
         float avgDepth = (tl.Z + tr.Z + bl.Z + br.Z) * 0.25f + depthBias;
         output.Add(new ProjectedFace(texture, srcRect, destRect, matrix, avgDepth, paint));
@@ -590,6 +838,8 @@ public sealed class Skin3DControl : Panel
     private static BoxUvs TorsoUv(bool o) { float oy = o ? 16 : 0; return new(R(20, 20 + oy, 8, 12), R(32, 20 + oy, 8, 12), R(28, 20 + oy, 4, 12), R(16, 20 + oy, 4, 12), R(20, 16 + oy, 8, 4), R(28, 16 + oy, 8, 4)); }
     private static BoxUvs RightArmUv(bool o) { float oy = o ? 16 : 0; return new(R(44, 20 + oy, 4, 12), R(52, 20 + oy, 4, 12), R(48, 20 + oy, 4, 12), R(40, 20 + oy, 4, 12), R(44, 16 + oy, 4, 4), R(48, 16 + oy, 4, 4)); }
     private static BoxUvs LeftArmUv(bool o) { float ox = o ? 16 : 0; return new(R(36 + ox, 52, 4, 12), R(44 + ox, 52, 4, 12), R(40 + ox, 52, 4, 12), R(32 + ox, 52, 4, 12), R(36 + ox, 48, 4, 4), R(40 + ox, 48, 4, 4)); }
+    private static BoxUvs RightArmSlimUv(bool o) { float oy = o ? 16 : 0; return new(R(44, 20 + oy, 3, 12), R(51, 20 + oy, 3, 12), R(47, 20 + oy, 4, 12), R(40, 20 + oy, 4, 12), R(44, 16 + oy, 3, 4), R(47, 16 + oy, 3, 4)); }
+    private static BoxUvs LeftArmSlimUv(bool o) { float ox = o ? 16 : 0; return new(R(36 + ox, 52, 3, 12), R(43 + ox, 52, 3, 12), R(39 + ox, 52, 4, 12), R(32 + ox, 52, 4, 12), R(36 + ox, 48, 3, 4), R(39 + ox, 48, 3, 4)); }
     private static BoxUvs RightLegUv(bool o) { float oy = o ? 16 : 0; return new(R(4, 20 + oy, 4, 12), R(12, 20 + oy, 4, 12), R(8, 20 + oy, 4, 12), R(0, 20 + oy, 4, 12), R(4, 16 + oy, 4, 4), R(8, 16 + oy, 4, 4)); }
     private static BoxUvs LeftLegUv(bool o) { float ox = o ? -16 : 0; return new(R(20 + ox, 52, 4, 12), R(28 + ox, 52, 4, 12), R(24 + ox, 52, 4, 12), R(16 + ox, 52, 4, 12), R(20 + ox, 48, 4, 4), R(24 + ox, 48, 4, 4)); }
     private static BoxUvs CapeUv() => new(R(12, 1, 10, 16), R(1, 1, 10, 16), R(0, 1, 1, 16), R(11, 1, 1, 16), R(1, 0, 10, 1), R(11, 0, 10, 1));

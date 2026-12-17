@@ -1,0 +1,553 @@
+#nullable enable
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using CapeLandLauncher.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SkiaSharp;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CapeLandLauncher.ViewModels.Pages;
+
+public sealed partial class WardrobeItemViewModel : ObservableObject
+{
+    public string Id { get; }
+    public string Title { get; }
+    public string Author { get; }
+    public string TextureUrl { get; }
+    public string? PreviewUrl { get; }
+    public WardrobeCategory Category { get; }
+    public int LikesCount { get; set; }
+    public bool LikedByMe { get; set; }
+    public string PriceBadgeText => $"♥ {LikesCount}";
+    public string ActionButtonText => "Надеть";
+    [ObservableProperty] private Bitmap? _thumbnail;
+    [ObservableProperty] private bool _isSelected;
+
+    public WardrobeItemViewModel(
+        string id,
+        string title,
+        string author,
+        string textureUrl,
+        string? previewUrl,
+        WardrobeCategory category,
+        int likesCount,
+        bool likedByMe)
+    {
+        Id = id;
+        Title = title;
+        Author = author;
+        TextureUrl = textureUrl;
+        PreviewUrl = previewUrl;
+        Category = category;
+        LikesCount = likesCount;
+        LikedByMe = likedByMe;
+    }
+
+    public void DisposeThumbnail()
+    {
+        var old = Thumbnail;
+        Thumbnail = null;
+        old?.Dispose();
+    }
+}
+
+public sealed partial class WardrobeViewModel : ViewModelBase
+{
+    private const string BaseSiteUrl = "https://capeland.ru";
+    private readonly HttpClient _httpClient;
+    private readonly Dictionary<string, byte[]> _textureCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<WardrobeItemViewModel> _loadedItems = new();
+    private CancellationTokenSource? _loadCts;
+
+    public MainViewModel Main { get; }
+    public ObservableCollection<WardrobeItemViewModel> VisibleItems { get; } = new();
+
+    [ObservableProperty] private WardrobeCategory _selectedCategory = WardrobeCategory.Skins;
+    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private bool _isEquipping;
+    [ObservableProperty] private string _emptyStateMessage = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private string _statusColor = "#A1A1AA";
+
+    [ObservableProperty] private byte[]? _previewSkinBytes;
+    [ObservableProperty] private byte[]? _previewCapeBytes;
+    [ObservableProperty] private WardrobeItemViewModel? _selectedItem;
+    [ObservableProperty] private int _inspectTrigger;
+    [ObservableProperty] private bool _isPreviewingCustom;
+
+    public bool IsSkinsSelected => SelectedCategory == WardrobeCategory.Skins;
+    public bool IsCapesSelected => SelectedCategory == WardrobeCategory.Capes;
+    public bool IsAccessoriesSelected => SelectedCategory == WardrobeCategory.Accessories;
+    public string CategoryTitle => SelectedCategory switch
+    {
+        WardrobeCategory.Capes => "Каталог плащей",
+        WardrobeCategory.Accessories => "Аксессуары",
+        _ => "Каталог скинов"
+    };
+
+    public WardrobeViewModel(MainViewModel main)
+    {
+        Main = main;
+
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(8),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AutomaticDecompression = DecompressionMethods.All
+        };
+
+        _httpClient = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(15)
+        };
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0");
+
+        SyncFromMainTextures();
+    }
+
+    partial void OnSelectedCategoryChanged(WardrobeCategory value)
+    {
+        OnPropertyChanged(nameof(IsSkinsSelected));
+        OnPropertyChanged(nameof(IsCapesSelected));
+        OnPropertyChanged(nameof(IsAccessoriesSelected));
+        OnPropertyChanged(nameof(CategoryTitle));
+        _ = LoadCategoryAsync();
+    }
+
+    partial void OnSearchQueryChanged(string value) => ApplyFilter();
+
+    public void SyncFromMainTextures()
+    {
+        if (!IsPreviewingCustom)
+        {
+            PreviewSkinBytes = Main.PlayerSkinBytes;
+            PreviewCapeBytes = Main.PlayerCapeBytes;
+        }
+    }
+
+    public void OnActivated()
+    {
+        SyncFromMainTextures();
+        if (_loadedItems.Count == 0 && !IsLoading)
+        {
+            _ = LoadCategoryAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectCategory(WardrobeCategory category)
+    {
+        if (SelectedCategory == category && _loadedItems.Count > 0) return;
+        SelectedCategory = category;
+    }
+
+    [RelayCommand]
+    private void SelectSkinsCategory() => SelectCategory(WardrobeCategory.Skins);
+
+    [RelayCommand]
+    private void SelectCapesCategory() => SelectCategory(WardrobeCategory.Capes);
+
+    [RelayCommand]
+    private void SelectAccessoriesCategory() => SelectCategory(WardrobeCategory.Accessories);
+
+    [RelayCommand]
+    private void ResetPreview()
+    {
+        IsPreviewingCustom = false;
+        if (SelectedItem != null)
+        {
+            SelectedItem.IsSelected = false;
+            SelectedItem = null;
+        }
+        PreviewSkinBytes = Main.PlayerSkinBytes;
+        PreviewCapeBytes = Main.PlayerCapeBytes;
+        StatusMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private void OpenSiteCatalog()
+    {
+        string url = SelectedCategory switch
+        {
+            WardrobeCategory.Capes => $"{BaseSiteUrl}/capes",
+            WardrobeCategory.Accessories => $"{BaseSiteUrl}/shop",
+            _ => $"{BaseSiteUrl}/skins.html"
+        };
+
+        try
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                Process.Start(new ProcessStartInfo { FileName = "open", ArgumentList = { url }, UseShellExecute = false });
+            else
+                Process.Start(new ProcessStartInfo { FileName = "xdg-open", ArgumentList = { url }, UseShellExecute = false });
+        }
+        catch
+        {
+        }
+    }
+
+    [RelayCommand]
+    public async Task LoadCategoryAsync()
+    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+        CancellationToken ct = _loadCts.Token;
+
+        IsLoading = true;
+        EmptyStateMessage = string.Empty;
+        StatusMessage = string.Empty;
+
+        ClearLoadedItems();
+
+        try
+        {
+            if (SelectedCategory != WardrobeCategory.Skins)
+            {
+                EmptyStateMessage = SelectedCategory == WardrobeCategory.Capes
+                    ? "Каталог плащей на сервере в разработке. Загрузить свой плащ можно в меню аккаунта."
+                    : "Магазин аксессуаров скоро откроется на capeland.ru!";
+                return;
+            }
+
+            string searchParam = string.IsNullOrWhiteSpace(SearchQuery) ? string.Empty : $"&search={Uri.EscapeDataString(SearchQuery.Trim())}";
+            string endpoint = $"{BaseSiteUrl}/api/catalog/skins?limit=36{searchParam}";
+
+            string? json = await FetchAuthedJsonAsync(endpoint, ct);
+            if (ct.IsCancellationRequested) return;
+
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                var parsed = ParseCatalogItems(json, SelectedCategory);
+                _loadedItems.AddRange(parsed);
+            }
+
+            ApplyFilter();
+
+            if (_loadedItems.Count == 0)
+            {
+                EmptyStateMessage = "Скины не найдены. Попробуйте изменить поисковый запрос.";
+            }
+            else
+            {
+                _ = LoadThumbnailsAsync(_loadedItems.ToList(), ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            EmptyStateMessage = "Не удалось подключиться к каталогу capeland.ru.";
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewItemAsync(WardrobeItemViewModel? item)
+    {
+        if (item == null) return;
+
+        if (SelectedItem != null) SelectedItem.IsSelected = false;
+        item.IsSelected = true;
+        SelectedItem = item;
+
+        if (string.IsNullOrWhiteSpace(item.TextureUrl))
+        {
+            InspectTrigger++;
+            return;
+        }
+
+        try
+        {
+            byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, CancellationToken.None);
+            if (bytes == null) return;
+
+            IsPreviewingCustom = true;
+            if (item.Category == WardrobeCategory.Skins)
+            {
+                PreviewSkinBytes = bytes;
+            }
+            else if (item.Category == WardrobeCategory.Capes)
+            {
+                PreviewCapeBytes = bytes;
+            }
+
+            InspectTrigger++;
+        }
+        catch
+        {
+        }
+    }
+
+    [RelayCommand]
+    private async Task EquipItemAsync(WardrobeItemViewModel? item)
+    {
+        if (item == null) return;
+        if (Main.CurrentProfile == null)
+        {
+            StatusMessage = "Сначала войдите в аккаунт.";
+            StatusColor = "#F87171";
+            return;
+        }
+
+        IsEquipping = true;
+        StatusMessage = "Экипировка...";
+        StatusColor = "#A1A1AA";
+
+        try
+        {
+            string equipUrl = $"{BaseSiteUrl}/api/catalog/skins/{Uri.EscapeDataString(item.Id)}/equip";
+            using var req = new HttpRequestMessage(HttpMethod.Post, equipUrl);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.Token);
+
+            using var res = await _httpClient.SendAsync(req);
+            string resBody = await res.Content.ReadAsStringAsync();
+
+            if (!res.IsSuccessStatusCode)
+            {
+                using var errDoc = JsonDocument.Parse(resBody);
+                string errMsg = errDoc.RootElement.TryGetProperty("error", out var ep) ? ep.GetString() ?? "Ошибка" : "Ошибка сервера";
+                throw new Exception(errMsg);
+            }
+
+            using var doc = JsonDocument.Parse(resBody);
+            string? freshSkinUrl = doc.RootElement.TryGetProperty("skin_url", out var sp) ? sp.GetString() : null;
+
+            byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, CancellationToken.None);
+            if (bytes != null)
+            {
+                Main.UpdateProfileSkin(freshSkinUrl ?? item.TextureUrl, bytes);
+                PreviewSkinBytes = bytes;
+            }
+
+            IsPreviewingCustom = false;
+            InspectTrigger++;
+            StatusMessage = $"Скин «{item.Title}» надет!";
+            StatusColor = "#E4E4E7";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            StatusColor = "#F87171";
+        }
+        finally
+        {
+            IsEquipping = false;
+        }
+    }
+
+    private void ApplyFilter()
+    {
+        VisibleItems.Clear();
+        foreach (var item in _loadedItems)
+        {
+            VisibleItems.Add(item);
+        }
+    }
+
+    private void ClearLoadedItems()
+    {
+        VisibleItems.Clear();
+        foreach (var old in _loadedItems)
+        {
+            old.DisposeThumbnail();
+        }
+        _loadedItems.Clear();
+        SelectedItem = null;
+    }
+
+    private async Task<string?> FetchAuthedJsonAsync(string url, CancellationToken ct)
+    {
+        string? token = Main.CurrentProfile?.Token;
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        using var res = await _httpClient.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode) return null;
+
+        return await res.Content.ReadAsStringAsync(ct);
+    }
+
+    private static List<WardrobeItemViewModel> ParseCatalogItems(string json, WardrobeCategory category)
+    {
+        var list = new List<WardrobeItemViewModel>();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        JsonElement arrayElem = default;
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            arrayElem = root;
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (root.TryGetProperty("skins", out var sProp) && sProp.ValueKind == JsonValueKind.Array)
+                arrayElem = sProp;
+            else if (root.TryGetProperty("data", out var dProp) && dProp.ValueKind == JsonValueKind.Array)
+                arrayElem = dProp;
+        }
+
+        if (arrayElem.ValueKind != JsonValueKind.Array) return list;
+
+        foreach (var obj in arrayElem.EnumerateArray())
+        {
+            if (obj.ValueKind != JsonValueKind.Object) continue;
+
+            string id = ReadAny(obj, "id") ?? Guid.NewGuid().ToString("N");
+            string title = ReadStr(obj, "title") ?? "Без названия";
+
+            string author = "CapeLand";
+            if (obj.TryGetProperty("author", out var authObj) && authObj.ValueKind == JsonValueKind.Object)
+                author = ReadStr(authObj, "username") ?? author;
+            else if (obj.TryGetProperty("author_username", out var auProp))
+                author = auProp.GetString() ?? author;
+
+            string? texRaw = ReadStr(obj, "image_url") ??
+                             ReadStr(obj, "texture_url") ??
+                             ReadStr(obj, "skin_url") ??
+                             ReadStr(obj, "url");
+
+            if (string.IsNullOrWhiteSpace(texRaw)) continue;
+
+            string textureUrl = ResolveSiteUrl(texRaw);
+            int likes = obj.TryGetProperty("likes_count", out var lk) && lk.TryGetInt32(out int lkVal) ? lkVal : 0;
+            bool likedByMe = obj.TryGetProperty("liked_by_me", out var lbm) && lbm.GetBoolean();
+
+            list.Add(new WardrobeItemViewModel(id, title, author, textureUrl, textureUrl, category, likes, likedByMe));
+        }
+
+        return list;
+    }
+
+    private async Task LoadThumbnailsAsync(List<WardrobeItemViewModel> items, CancellationToken ct)
+    {
+        using var gate = new SemaphoreSlim(6);
+        var tasks = items.Select(async item =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                byte[]? skinBytes = await FetchTextureBytesAsync(item.TextureUrl, ct);
+                if (skinBytes == null) return;
+
+                Bitmap? bmp = RenderSkinHeadThumbnail(skinBytes);
+                if (bmp != null && !ct.IsCancellationRequested)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() => item.Thumbnail = bmp);
+                }
+                else
+                {
+                    bmp?.Dispose();
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+    }
+
+    private async Task<byte[]?> FetchTextureBytesAsync(string url, CancellationToken ct)
+    {
+        lock (_textureCache)
+        {
+            if (_textureCache.TryGetValue(url, out byte[]? cached))
+                return cached;
+        }
+
+        byte[] data = await _httpClient.GetByteArrayAsync(url, ct);
+        if (data.Length < 24) return null;
+
+        lock (_textureCache)
+        {
+            if (_textureCache.Count > 120) _textureCache.Clear();
+            _textureCache[url] = data;
+        }
+
+        return data;
+    }
+
+    private static Bitmap? RenderSkinHeadThumbnail(byte[] pngBytes)
+    {
+        try
+        {
+            using var skinBmp = SKBitmap.Decode(pngBytes);
+            if (skinBmp == null || skinBmp.Width < 64) return null;
+
+            float s = skinBmp.Width / 64f;
+            using var surface = SKSurface.Create(new SKImageInfo(48, 48));
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.Transparent);
+
+            using var paint = new SKPaint { IsAntialias = false };
+            canvas.DrawBitmap(skinBmp, new SKRect(8 * s, 8 * s, 16 * s, 16 * s), new SKRect(0, 0, 48, 48), paint);
+            if (skinBmp.Height >= skinBmp.Width)
+            {
+                canvas.DrawBitmap(skinBmp, new SKRect(40 * s, 8 * s, 48 * s, 16 * s), new SKRect(0, 0, 48, 48), paint);
+            }
+
+            using var img = surface.Snapshot();
+            using var encoded = img.Encode(SKEncodedImageFormat.Png, 100);
+            using var stream = encoded.AsStream();
+            return new Bitmap(stream);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadStr(JsonElement obj, string prop)
+    {
+        if (obj.TryGetProperty(prop, out var p) && p.ValueKind == JsonValueKind.String)
+            return p.GetString()?.Trim();
+        return null;
+    }
+
+    private static string? ReadAny(JsonElement obj, string prop)
+    {
+        if (obj.TryGetProperty(prop, out var p))
+        {
+            if (p.ValueKind == JsonValueKind.String) return p.GetString()?.Trim();
+            if (p.ValueKind == JsonValueKind.Number) return p.GetInt64().ToString();
+        }
+        return null;
+    }
+
+    private static string ResolveSiteUrl(string pathOrUrl) =>
+        pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? pathOrUrl
+            : $"{BaseSiteUrl}{(pathOrUrl.StartsWith('/') ? "" : "/")}{pathOrUrl}";
+}

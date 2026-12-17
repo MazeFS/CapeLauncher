@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:modals="clr-namespace:CapeLandLauncher.ViewModels.Modals"
+             xmlns:md="https://github.com/whistyun/Markdown.Avalonia"
+             x:Class="CapeLandLauncher.Views.Modals.NewsDetailModal"
+             x:DataType="modals:NewsDetailModalViewModel">
+
+	<Border Classes="modal-card"
+	        Background="#F50E1017"
+	        BorderBrush="#222636"
+	        BorderThickness="1"
+	        CornerRadius="22"
+	        Width="700"
+	        Height="560"
+	        Padding="24">
+		<Grid RowDefinitions="Auto, Auto, Auto, *">
+
+			<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,14">
+				<TextBlock Grid.Column="0"
+				           Text="{Binding Title}"
+				           FontFamily="{StaticResource MinecraftFont}"
+				           Foreground="#FFFFFF"
+				           FontSize="20"
+				           TextTrimming="CharacterEllipsis"
+				           VerticalAlignment="Center"/>
+				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+				</Button>
+			</Grid>
+
+			<Border Grid.Row="1"
+			        CornerRadius="14"
+			        Height="155"
+			        ClipToBounds="True"
+			        Margin="0,0,0,14"
+			        IsVisible="{Binding HasBanner}">
+				<Image Source="{Binding Banner}" Stretch="UniformToFill"/>
+			</Border>
+
+			<ProgressBar Grid.Row="2"
+			             IsIndeterminate="True"
+			             Height="3"
+			             Foreground="#FFFFFF"
+			             Background="#20FFFFFF"
+			             IsVisible="{Binding IsLoading}"
+			             Margin="0,0,0,10"/>
+
+			<Border Grid.Row="3" Background="#131620" CornerRadius="16" Padding="18">
+				<md:MarkdownScrollViewer Markdown="{Binding MarkdownContent}"
+				                         TextElement.FontFamily="Inter, Noto Sans, sans-serif"
+				                         TextElement.FontSize="13"/>
+			</Border>
+		</Grid>
+	</Border>
+</UserControl>

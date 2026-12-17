@@ -1,34 +1,34 @@
-using System;
-using System.Diagnostics.CodeAnalysis;
+#nullable enable
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using CapeLandLauncher.ViewModels;
+using CapeLandLauncher.ViewModels.Modals;
+using CapeLandLauncher.ViewModels.Pages;
+using CapeLandLauncher.Views.Modals;
+using CapeLandLauncher.Views.Pages;
 
 namespace CapeLandLauncher;
 
-[RequiresUnreferencedCode(
-    "Default implementation of ViewLocator involves reflection which may be trimmed away.",
-    Url = "https://docs.avaloniaui.net/docs/concepts/view-locator")]
-public class ViewLocator : IDataTemplate
+public sealed class ViewLocator : IDataTemplate
 {
     public Control? Build(object? param)
     {
-        if (param is null)
-            return null;
-        
-        var name = param.GetType().FullName!.Replace("ViewModel", "View", StringComparison.Ordinal);
-        var type = Type.GetType(name);
-
-        if (type != null)
+        return param switch
         {
-            return (Control)Activator.CreateInstance(type)!;
-        }
-        
-        return new TextBlock { Text = "Not Found: " + name };
+            HomeViewModel => new HomeView(),
+            ProfilesViewModel => new ProfilesView(),
+            WardrobeViewModel => new WardrobeView(),
+            CreateInstanceViewModel => new CreateInstanceModal(),
+            InstanceManageViewModel => new InstanceManageModal(),
+            ServerSetupViewModel => new ServerSetupModal(),
+            ServerInfoModalViewModel => new ServerInfoModal(),
+            NewsDetailModalViewModel => new NewsDetailModal(),
+            AccountModalViewModel => new AccountModal(),
+            SettingsViewModel => new SettingsModal(),
+            null => null,
+            _ => new TextBlock { Text = "Not Found: " + param.GetType().Name }
+        };
     }
 
-    public bool Match(object? data)
-    {
-        return data is ViewModelBase;
-    }
+    public bool Match(object? data) => data is ViewModelBase;
 }

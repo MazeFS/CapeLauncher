@@ -1,0 +1,944 @@
+#nullable enable
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using CapeLandLauncher.Models;
+using CapeLandLauncher.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CapeLandLauncher.ViewModels.Modals;
+
+public sealed partial class LocalModItemViewModel : ObservableObject
+{
+    private readonly InstanceManageViewModel _owner;
+    public LocalModEntry Entry { get; }
+
+    public string FileName => Entry.FileName;
+    public bool IsManaged => Entry.IsManaged;
+    public string SizeText { get; }
+    public bool CanModify { get; }
+    public string BadgeText => Entry.IsManaged ? "CapeLand" : string.Empty;
+
+    [ObservableProperty] private bool _isEnabled;
+
+    public LocalModItemViewModel(LocalModEntry entry, bool isOfficialServer, InstanceManageViewModel owner)
+    {
+        Entry = entry;
+        _owner = owner;
+        _isEnabled = entry.IsEnabled;
+        CanModify = !(isOfficialServer && entry.IsManaged);
+        SizeText = entry.SizeBytes >= 1024 * 1024
+            ? $"{entry.SizeBytes / (1024.0 * 1024.0):0.0} МБ"
+            : $"{Math.Max(1, entry.SizeBytes / 1024)} КБ";
+    }
+
+    [RelayCommand]
+    private void Toggle() => _owner.ToggleMod(this);
+
+    [RelayCommand]
+    private void Delete() => _owner.DeleteMod(this);
+}
+
+public sealed partial class ModrinthHitViewModel : ObservableObject
+{
+    private readonly InstanceManageViewModel _owner;
+    public ModrinthSearchResult Hit { get; }
+
+    public string Title => Hit.Title;
+    public string Author => Hit.Author;
+    public string Description => Hit.Description;
+    public string DownloadsText { get; }
+
+    [ObservableProperty] private Bitmap? _thumbnail;
+    [ObservableProperty] private bool _isInstalling;
+    [ObservableProperty] private bool _isInstalled;
+
+    public ModrinthHitViewModel(ModrinthSearchResult hit, bool isAlreadyInstalled, InstanceManageViewModel owner)
+    {
+        Hit = hit;
+        _owner = owner;
+        _isInstalled = isAlreadyInstalled;
+
+        DownloadsText = hit.Downloads >= 1_000_000
+            ? $"{hit.Downloads / 1_000_000.0:0.0}M"
+            : hit.Downloads >= 1_000
+                ? $"{hit.Downloads / 1_000.0:0.0}K"
+                : hit.Downloads.ToString();
+    }
+
+    public void DisposeThumbnail()
+    {
+        var old = Thumbnail;
+        Thumbnail = null;
+        old?.Dispose();
+    }
+
+    [RelayCommand]
+    private void Install() => _ = _owner.InstallModrinthHitAsync(this);
+}
+
+public sealed partial class WorldItemViewModel : ObservableObject
+{
+    private readonly InstanceManageViewModel _owner;
+    public LocalWorldEntry Entry { get; }
+
+    public string FolderName => Entry.FolderName;
+    public string SizeText { get; }
+    public string LastModifiedText { get; }
+
+    public WorldItemViewModel(LocalWorldEntry entry, InstanceManageViewModel owner)
+    {
+        Entry = entry;
+        _owner = owner;
+        SizeText = entry.SizeBytes >= 1024 * 1024
+            ? $"{entry.SizeBytes / (1024.0 * 1024.0):0.0} МБ"
+            : $"{Math.Max(1, entry.SizeBytes / 1024)} КБ";
+        LastModifiedText = entry.LastModified.ToString("dd.MM.yyyy HH:mm");
+    }
+
+    [RelayCommand]
+    private void OpenFolder() => GamePathService.OpenFolder(Entry.FullPath);
+
+    [RelayCommand]
+    private void Delete() => _owner.DeleteWorld(this);
+}
+
+public sealed partial class InstanceManageViewModel : ViewModelBase
+{
+    private static readonly HttpClient ThumbHttpClient = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private const int PageSize = 20;
+
+    private readonly MainViewModel _main;
+    private CancellationTokenSource? _modSearchCts;
+    private CancellationTokenSource? _loaderCts;
+    private int _currentOffset;
+    private bool _hasMoreResults = true;
+
+    public InstanceConfig Instance { get; }
+    public bool IsOfficialServer => Instance.IsOfficialServer;
+    public bool IsCustomInstance => !Instance.IsOfficialServer;
+    public int MaxSystemRamMb => _main.MaxSystemRamMb;
+
+    public ObservableCollection<LocalModItemViewModel> InstalledMods { get; } = new();
+    public ObservableCollection<ModrinthHitViewModel> ModrinthResults { get; } = new();
+    public ObservableCollection<WorldItemViewModel> InstalledWorlds { get; } = new();
+    public ObservableCollection<LoaderVersionEntry> AvailableLoaderVersions { get; } = new();
+    public ObservableCollection<SavedIconOptionViewModel> SavedIcons { get; } = new();
+
+    [ObservableProperty] private int _selectedTabIndex;
+    [ObservableProperty] private string _instanceName;
+    [ObservableProperty] private string _groupName;
+    [ObservableProperty] private bool _isPinned;
+    [ObservableProperty] private bool _isHidden;
+    [ObservableProperty] private bool _enableCapeLandSkins;
+    [ObservableProperty] private bool _useCustomRam;
+    [ObservableProperty] private int _customRamMb;
+    [ObservableProperty] private string _extraJvmArgs;
+
+    [ObservableProperty] private bool _includeVisualMods;
+    [ObservableProperty] private bool _includeShaders;
+    [ObservableProperty] private bool _includeResourcePacks;
+    [ObservableProperty] private bool _includeEmotes;
+
+    [ObservableProperty] private ModLoaderType _loaderType;
+    [ObservableProperty] private LoaderVersionEntry? _selectedLoaderVersion;
+    [ObservableProperty] private bool _isLoadingLoaders;
+    [ObservableProperty] private bool _isReinstallingCore;
+
+    [ObservableProperty] private bool _isModrinthPanelOpen;
+    [ObservableProperty] private ModrinthProjectType _modrinthType = ModrinthProjectType.Mod;
+    [ObservableProperty] private string _modrinthQuery = string.Empty;
+    [ObservableProperty] private bool _isSearchingModrinth;
+    [ObservableProperty] private bool _isLoadingMore;
+    [ObservableProperty] private bool _isLoadingLogs;
+
+    [ObservableProperty] private Bitmap? _iconPreview;
+    [ObservableProperty] private bool _hasSavedIcons;
+    [ObservableProperty] private string _logContent = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private string _statusColor = "#A1A1AA";
+
+    public bool IsGeneralTab => SelectedTabIndex == 0;
+    public bool IsVersionTab => SelectedTabIndex == 1;
+    public bool IsModsTab => SelectedTabIndex == 2;
+    public bool IsWorldsTab => SelectedTabIndex == 3;
+    public bool IsLogsTab => SelectedTabIndex == 4;
+
+    public bool IsVanillaSelected
+    {
+        get => LoaderType == ModLoaderType.Vanilla;
+        set { if (value) LoaderType = ModLoaderType.Vanilla; }
+    }
+
+    public bool IsFabricSelected
+    {
+        get => LoaderType == ModLoaderType.Fabric;
+        set { if (value) LoaderType = ModLoaderType.Fabric; }
+    }
+
+    public bool IsQuiltSelected
+    {
+        get => LoaderType == ModLoaderType.Quilt;
+        set { if (value) LoaderType = ModLoaderType.Quilt; }
+    }
+
+    public bool IsNeoForgeSelected
+    {
+        get => LoaderType == ModLoaderType.NeoForge;
+        set { if (value) LoaderType = ModLoaderType.NeoForge; }
+    }
+
+    public bool IsForgeSelected
+    {
+        get => LoaderType == ModLoaderType.Forge;
+        set { if (value) LoaderType = ModLoaderType.Forge; }
+    }
+
+    public bool HasModLoader => LoaderType != ModLoaderType.Vanilla;
+
+    public bool IsModrinthModType => ModrinthType == ModrinthProjectType.Mod;
+    public bool IsModrinthResourcePackType => ModrinthType == ModrinthProjectType.ResourcePack;
+    public bool IsModrinthShaderType => ModrinthType == ModrinthProjectType.Shader;
+
+    public string ModToggleText => IsModrinthPanelOpen ? "Назад к установленным" : "Добавить моды / паки";
+
+    public InstanceManageViewModel(MainViewModel main, InstanceConfig instance, int initialTabIndex = 0)
+    {
+        _main = main;
+        Instance = instance;
+
+        _instanceName = instance.Name;
+        _groupName = instance.Group;
+        _isPinned = instance.IsPinned;
+        _isHidden = instance.IsHidden;
+        _enableCapeLandSkins = instance.EnableCapeLandSkins;
+        _useCustomRam = instance.CustomRamMb.HasValue;
+        _customRamMb = instance.CustomRamMb ?? main.AllocatedRamMb;
+        _extraJvmArgs = instance.ExtraJvmArgs ?? string.Empty;
+
+        _includeVisualMods = instance.IncludeVisualMods;
+        _includeShaders = instance.IncludeShaders;
+        _includeResourcePacks = instance.IncludeResourcePacks;
+        _includeEmotes = instance.IncludeEmotes;
+        _loaderType = instance.LoaderType;
+
+        _selectedTabIndex = Math.Clamp(initialTabIndex, 0, 4);
+        if (_selectedTabIndex == 2 && !instance.IsOfficialServer && instance.LoaderType != ModLoaderType.Vanilla)
+        {
+            _isModrinthPanelOpen = true;
+        }
+
+        LoadIconPreview();
+        LoadSavedIcons();
+        RefreshMods();
+        RefreshWorlds();
+
+        if (IsVersionTab && HasModLoader) _ = LoadLoaderVersionsAsync();
+        if (IsLogsTab) _ = LoadLogsAsync();
+        if (IsModrinthPanelOpen) _ = SearchModrinthAsync();
+    }
+
+    partial void OnSelectedTabIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsGeneralTab));
+        OnPropertyChanged(nameof(IsVersionTab));
+        OnPropertyChanged(nameof(IsModsTab));
+        OnPropertyChanged(nameof(IsWorldsTab));
+        OnPropertyChanged(nameof(IsLogsTab));
+
+        if (IsVersionTab && HasModLoader && AvailableLoaderVersions.Count == 0)
+            _ = LoadLoaderVersionsAsync();
+        if (IsModsTab)
+            RefreshMods();
+        if (IsWorldsTab)
+            RefreshWorlds();
+        if (IsLogsTab)
+            _ = LoadLogsAsync();
+    }
+
+    partial void OnIsModrinthPanelOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ModToggleText));
+    }
+
+    partial void OnLoaderTypeChanged(ModLoaderType value)
+    {
+        OnPropertyChanged(nameof(IsVanillaSelected));
+        OnPropertyChanged(nameof(IsFabricSelected));
+        OnPropertyChanged(nameof(IsQuiltSelected));
+        OnPropertyChanged(nameof(IsNeoForgeSelected));
+        OnPropertyChanged(nameof(IsForgeSelected));
+        OnPropertyChanged(nameof(HasModLoader));
+
+        if (value != ModLoaderType.Vanilla)
+            _ = LoadLoaderVersionsAsync();
+        else
+        {
+            AvailableLoaderVersions.Clear();
+            SelectedLoaderVersion = null;
+        }
+    }
+
+    partial void OnModrinthTypeChanged(ModrinthProjectType value)
+    {
+        OnPropertyChanged(nameof(IsModrinthModType));
+        OnPropertyChanged(nameof(IsModrinthResourcePackType));
+        OnPropertyChanged(nameof(IsModrinthShaderType));
+        _ = SearchModrinthAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleModrinthPanel()
+    {
+        IsModrinthPanelOpen = !IsModrinthPanelOpen;
+        if (IsModrinthPanelOpen && ModrinthResults.Count == 0)
+        {
+            _ = SearchModrinthAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void SetModrinthModType() => ModrinthType = ModrinthProjectType.Mod;
+
+    [RelayCommand]
+    private void SetModrinthResourcePackType() => ModrinthType = ModrinthProjectType.ResourcePack;
+
+    [RelayCommand]
+    private void SetModrinthShaderType() => ModrinthType = ModrinthProjectType.Shader;
+
+    private void LoadIconPreview()
+    {
+        Bitmap? next = null;
+        try
+        {
+            string? customPath = _main.InstanceService.ResolveCustomIconFullPath(Instance);
+            if (!string.IsNullOrEmpty(customPath))
+            {
+                using var fs = File.OpenRead(customPath);
+                next = new Bitmap(fs);
+            }
+            else
+            {
+                var uri = new Uri("avares://CapeLandLauncher/Assets/logo.png");
+                if (AssetLoader.Exists(uri))
+                {
+                    using var stream = AssetLoader.Open(uri);
+                    next = new Bitmap(stream);
+                }
+            }
+        }
+        catch
+        {
+            next = null;
+        }
+
+        var old = IconPreview;
+        IconPreview = next;
+        old?.Dispose();
+    }
+
+    private void LoadSavedIcons()
+    {
+        ClearSavedIcons();
+        foreach (string path in _main.InstanceService.GetSavedIconFiles())
+        {
+            var item = new SavedIconOptionViewModel(path);
+            if (item.Preview != null)
+            {
+                item.IsSelected = string.Equals(item.FileName, Instance.CustomIconPath, StringComparison.OrdinalIgnoreCase);
+                SavedIcons.Add(item);
+            }
+            else
+            {
+                item.Dispose();
+            }
+        }
+        HasSavedIcons = SavedIcons.Count > 0;
+    }
+
+    private void ClearSavedIcons()
+    {
+        foreach (var item in SavedIcons) item.Dispose();
+        SavedIcons.Clear();
+        HasSavedIcons = false;
+    }
+
+    public void SelectSavedIcon(SavedIconOptionViewModel option)
+    {
+        _main.InstanceService.SetCustomIconFileName(Instance, option.FileName);
+        foreach (var item in SavedIcons) item.IsSelected = item == option;
+        LoadIconPreview();
+        _main.RefreshProfiles();
+        _main.RefreshActiveInstanceUi();
+        StatusMessage = "Иконка сборки обновлена.";
+        StatusColor = "#E4E4E7";
+    }
+
+    public void SetCustomIcon(byte[] imageBytes)
+    {
+        try
+        {
+            _main.InstanceService.SetCustomIcon(Instance, imageBytes);
+            LoadIconPreview();
+            LoadSavedIcons();
+            _main.RefreshProfiles();
+            _main.RefreshActiveInstanceUi();
+            StatusMessage = "Иконка сохранена в общую папку icons.";
+            StatusColor = "#E4E4E7";
+        }
+        catch
+        {
+            StatusMessage = "Не удалось установить выбранную иконку.";
+            StatusColor = "#F87171";
+        }
+    }
+
+    [RelayCommand]
+    private void ClearCustomIcon()
+    {
+        _main.InstanceService.SetCustomIcon(Instance, null);
+        foreach (var item in SavedIcons) item.IsSelected = false;
+        LoadIconPreview();
+        _main.RefreshProfiles();
+        _main.RefreshActiveInstanceUi();
+        StatusMessage = "Установлена стандартная иконка.";
+        StatusColor = "#A1A1AA";
+    }
+
+    [RelayCommand]
+    private void SaveGeneral()
+    {
+        if (!Instance.IsOfficialServer)
+        {
+            string cleanName = InstanceName.Trim();
+            if (!string.IsNullOrEmpty(cleanName)) Instance.Name = cleanName;
+            Instance.EnableCapeLandSkins = EnableCapeLandSkins;
+        }
+        else
+        {
+            Instance.IncludeVisualMods = IncludeVisualMods;
+            Instance.IncludeShaders = IncludeShaders;
+            Instance.IncludeResourcePacks = IncludeResourcePacks;
+            Instance.IncludeEmotes = IncludeEmotes;
+        }
+
+        Instance.Group = string.IsNullOrWhiteSpace(GroupName) ? "Без группы" : GroupName.Trim();
+        Instance.IsPinned = IsPinned;
+        Instance.IsHidden = IsHidden;
+        Instance.CustomRamMb = UseCustomRam ? CustomRamMb : null;
+        Instance.ExtraJvmArgs = string.IsNullOrWhiteSpace(ExtraJvmArgs) ? null : ExtraJvmArgs.Trim();
+
+        _main.InstanceService.SaveInstance(Instance);
+        _main.RefreshProfiles();
+        _main.RefreshActiveInstanceUi();
+
+        StatusMessage = "Настройки сборки сохранены.";
+        StatusColor = "#E4E4E7";
+    }
+
+    [RelayCommand]
+    private void DeleteInstance()
+    {
+        if (Instance.IsOfficialServer) return;
+
+        bool wasActive = string.Equals(_main.ActiveInstance?.Id, Instance.Id, StringComparison.OrdinalIgnoreCase);
+        _main.InstanceService.DeleteInstance(Instance);
+
+        if (wasActive)
+        {
+            var remaining = _main.InstanceService.LoadAllInstances(includeHidden: false);
+            _main.SelectInstance(remaining.FirstOrDefault());
+        }
+
+        _main.RefreshProfiles();
+        Close();
+    }
+
+    private async Task LoadLoaderVersionsAsync()
+    {
+        _loaderCts?.Cancel();
+        _loaderCts?.Dispose();
+        _loaderCts = new CancellationTokenSource();
+        CancellationToken ct = _loaderCts.Token;
+
+        IsLoadingLoaders = true;
+        try
+        {
+            var loaders = await _main.VersionManifestService.GetLoaderVersionsAsync(LoaderType, Instance.MinecraftVersion, ct);
+            if (ct.IsCancellationRequested) return;
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                AvailableLoaderVersions.Clear();
+                foreach (var l in loaders) AvailableLoaderVersions.Add(l);
+
+                SelectedLoaderVersion = AvailableLoaderVersions.FirstOrDefault(l =>
+                    string.Equals(l.Version, Instance.LoaderVersion, StringComparison.OrdinalIgnoreCase))
+                    ?? AvailableLoaderVersions.FirstOrDefault(l => l.IsRecommended)
+                    ?? AvailableLoaderVersions.FirstOrDefault();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => IsLoadingLoaders = false);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void SaveVersionSettings()
+    {
+        if (Instance.IsOfficialServer) return;
+
+        Instance.LoaderType = LoaderType;
+        Instance.LoaderVersion = HasModLoader ? SelectedLoaderVersion?.Version : null;
+        if (LoaderType == ModLoaderType.Vanilla)
+        {
+            Instance.EnableCapeLandSkins = false;
+            EnableCapeLandSkins = false;
+        }
+
+        _main.InstanceService.SaveInstance(Instance);
+        _main.RefreshProfiles();
+        _main.RefreshActiveInstanceUi();
+
+        StatusMessage = "Параметры версии обновлены.";
+        StatusColor = "#E4E4E7";
+    }
+
+    [RelayCommand]
+    private async Task ReinstallCoreAsync()
+    {
+        IsReinstallingCore = true;
+        StatusMessage = "Проверка и загрузка ядра...";
+        StatusColor = "#A1A1AA";
+
+        try
+        {
+            await _main.EnsureInstanceCoreInstalledAsync(Instance, new Progress<(double Percent, string Status)>(p =>
+            {
+                Dispatcher.UIThread.Post(() => StatusMessage = p.Status);
+            }));
+
+            StatusMessage = "Ядро и библиотеки проверены и готовы к запуску.";
+            StatusColor = "#E4E4E7";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            StatusColor = "#F87171";
+        }
+        finally
+        {
+            IsReinstallingCore = false;
+        }
+    }
+
+    [RelayCommand]
+    private void RefreshMods()
+    {
+        InstalledMods.Clear();
+        foreach (var entry in _main.InstanceService.GetInstalledMods(Instance))
+        {
+            InstalledMods.Add(new LocalModItemViewModel(entry, Instance.IsOfficialServer, this));
+        }
+
+        UpdateModrinthInstalledStates();
+    }
+
+    private void UpdateModrinthInstalledStates()
+    {
+        var (installedIds, normalizedNames) = GetInstalledProjectSnapshot(ModrinthType);
+        foreach (var hit in ModrinthResults)
+        {
+            hit.IsInstalled = IsContentAlreadyInstalled(hit.Hit, installedIds, normalizedNames);
+        }
+    }
+
+    private (HashSet<string> ProjectIds, List<string> NormalizedNames) GetInstalledProjectSnapshot(ModrinthProjectType type)
+    {
+        string instanceDir = _main.InstanceService.GetInstanceDirectory(Instance.Id);
+        string folderName = type switch
+        {
+            ModrinthProjectType.ResourcePack => "resourcepacks",
+            ModrinthProjectType.Shader => "shaderpacks",
+            _ => "mods"
+        };
+
+        string targetDir = Path.Combine(instanceDir, folderName);
+        var normalizedNames = new List<string>();
+        if (Directory.Exists(targetDir))
+        {
+            foreach (string entry in Directory.GetFileSystemEntries(targetDir))
+            {
+                string raw = Path.GetFileNameWithoutExtension(entry);
+                if (raw.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                    raw = Path.GetFileNameWithoutExtension(raw);
+                normalizedNames.Add(NormalizeToken(raw));
+            }
+        }
+
+        var installedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var map = LoadInstalledMap(instanceDir);
+        foreach (var kvp in map)
+        {
+            string filePath = Path.Combine(targetDir, kvp.Value);
+            string disabledPath = filePath + ".disabled";
+            if (File.Exists(filePath) || File.Exists(disabledPath) || Directory.Exists(filePath))
+            {
+                installedIds.Add(kvp.Key);
+            }
+        }
+
+        return (installedIds, normalizedNames);
+    }
+
+    private static bool IsContentAlreadyInstalled(
+        ModrinthSearchResult hit,
+        HashSet<string> installedIds,
+        List<string> normalizedNames)
+    {
+        if (installedIds.Contains(hit.ProjectId)) return true;
+
+        string normSlug = NormalizeToken(hit.Slug);
+        string normTitle = NormalizeToken(hit.Title);
+
+        foreach (string fileToken in normalizedNames)
+        {
+            if (string.IsNullOrEmpty(fileToken)) continue;
+            if ((!string.IsNullOrEmpty(normSlug) && fileToken.Contains(normSlug, StringComparison.Ordinal)) ||
+                (!string.IsNullOrEmpty(normTitle) && fileToken.Contains(normTitle, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeToken(string raw)
+    {
+        var sb = new StringBuilder(raw.Length);
+        foreach (char c in raw.ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    private static Dictionary<string, string> LoadInstalledMap(string instanceDir)
+    {
+        string mapPath = Path.Combine(instanceDir, "modrinth_installed.json");
+        if (!File.Exists(mapPath)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(mapPath, Encoding.UTF8))
+                   ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static void SaveInstalledEntry(string instanceDir, string projectId, string fileName)
+    {
+        try
+        {
+            var map = LoadInstalledMap(instanceDir);
+            map[projectId] = fileName;
+            string mapPath = Path.Combine(instanceDir, "modrinth_installed.json");
+            File.WriteAllText(mapPath, JsonSerializer.Serialize(map), new UTF8Encoding(false));
+        }
+        catch
+        {
+        }
+    }
+
+    public void ToggleMod(LocalModItemViewModel item)
+    {
+        if (_main.InstanceService.ToggleModEnabled(Instance, item.FileName))
+        {
+            RefreshMods();
+        }
+    }
+
+    public void DeleteMod(LocalModItemViewModel item)
+    {
+        if (_main.InstanceService.DeleteMod(Instance, item.FileName))
+        {
+            RefreshMods();
+        }
+    }
+
+    [RelayCommand]
+    private async Task SearchModrinthAsync()
+    {
+        _modSearchCts?.Cancel();
+        _modSearchCts?.Dispose();
+        _modSearchCts = new CancellationTokenSource();
+        CancellationToken ct = _modSearchCts.Token;
+
+        _currentOffset = 0;
+        _hasMoreResults = true;
+        IsSearchingModrinth = true;
+        StatusMessage = string.Empty;
+        ClearModrinthResults();
+
+        try
+        {
+            var vms = await FetchModPageAsync(0, ct);
+            if (ct.IsCancellationRequested) return;
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                foreach (var vm in vms) ModrinthResults.Add(vm);
+            });
+
+            _currentOffset = vms.Count;
+            _hasMoreResults = vms.Count >= PageSize;
+            _ = LoadModrinthThumbnailsAsync(vms, ct);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            StatusColor = "#F87171";
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => IsSearchingModrinth = false);
+            }
+        }
+    }
+
+    public async Task LoadMoreResultsAsync()
+    {
+        if (IsSearchingModrinth || IsLoadingMore || !_hasMoreResults || _modSearchCts == null) return;
+        CancellationToken ct = _modSearchCts.Token;
+        if (ct.IsCancellationRequested) return;
+
+        IsLoadingMore = true;
+        try
+        {
+            var vms = await FetchModPageAsync(_currentOffset, ct);
+            if (ct.IsCancellationRequested) return;
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                foreach (var vm in vms) ModrinthResults.Add(vm);
+            });
+
+            _currentOffset += vms.Count;
+            _hasMoreResults = vms.Count >= PageSize;
+            _ = LoadModrinthThumbnailsAsync(vms, ct);
+        }
+        catch
+        {
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => IsLoadingMore = false);
+            }
+        }
+    }
+
+    private async Task<List<ModrinthHitViewModel>> FetchModPageAsync(int offset, CancellationToken ct)
+    {
+        string? loaderFilter = ModrinthType == ModrinthProjectType.Mod
+            ? (Instance.LoaderType == ModLoaderType.Vanilla ? null : Instance.LoaderType.ToString().ToLowerInvariant())
+            : null;
+
+        var hits = await _main.ModrinthService.SearchAsync(
+            query: ModrinthQuery,
+            projectType: ModrinthType,
+            mcVersion: Instance.MinecraftVersion,
+            loader: loaderFilter,
+            sortBy: string.IsNullOrWhiteSpace(ModrinthQuery) ? "downloads" : "relevance",
+            limit: PageSize,
+            offset: offset,
+            cancellationToken: ct);
+
+        var (installedIds, normalizedNames) = GetInstalledProjectSnapshot(ModrinthType);
+        return hits.Select(h => new ModrinthHitViewModel(h, IsContentAlreadyInstalled(h, installedIds, normalizedNames), this)).ToList();
+    }
+
+    private static async Task LoadModrinthThumbnailsAsync(List<ModrinthHitViewModel> items, CancellationToken ct)
+    {
+        using var gate = new SemaphoreSlim(6);
+        var tasks = items.Select(async item =>
+        {
+            if (string.IsNullOrWhiteSpace(item.Hit.IconUrl)) return;
+            await gate.WaitAsync(ct);
+            try
+            {
+                byte[] bytes = await ThumbHttpClient.GetByteArrayAsync(item.Hit.IconUrl, ct);
+                using var ms = new MemoryStream(bytes);
+                var bmp = new Bitmap(ms);
+                if (!ct.IsCancellationRequested)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() => item.Thumbnail = bmp);
+                }
+                else
+                {
+                    bmp.Dispose();
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+    }
+
+    public async Task InstallModrinthHitAsync(ModrinthHitViewModel hitVm)
+    {
+        if (hitVm.IsInstalling || hitVm.IsInstalled) return;
+        hitVm.IsInstalling = true;
+        StatusMessage = $"Установка {hitVm.Title}...";
+        StatusColor = "#A1A1AA";
+
+        try
+        {
+            string? loaderFilter = ModrinthType == ModrinthProjectType.Mod
+                ? (Instance.LoaderType == ModLoaderType.Vanilla ? null : Instance.LoaderType.ToString().ToLowerInvariant())
+                : null;
+
+            string instanceDir = _main.InstanceService.GetInstanceDirectory(Instance.Id);
+            var files = await _main.ModrinthService.InstallProjectWithDependenciesAsync(
+                hitVm.Hit.ProjectId,
+                instanceDir,
+                Instance.MinecraftVersion,
+                loaderFilter,
+                ModrinthType,
+                new Progress<(double Percent, string Status)>(p =>
+                {
+                    Dispatcher.UIThread.Post(() => StatusMessage = p.Status);
+                }));
+
+            if (files.Count > 0)
+            {
+                SaveInstalledEntry(instanceDir, hitVm.Hit.ProjectId, files[0]);
+            }
+
+            hitVm.IsInstalled = true;
+            RefreshMods();
+            StatusMessage = files.Count > 1
+                ? $"Установлен {hitVm.Title} (+{files.Count - 1} завис.)"
+                : $"Установлен {hitVm.Title}";
+            StatusColor = "#E4E4E7";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            StatusColor = "#F87171";
+        }
+        finally
+        {
+            hitVm.IsInstalling = false;
+        }
+    }
+
+    private void ClearModrinthResults()
+    {
+        foreach (var item in ModrinthResults) item.DisposeThumbnail();
+        ModrinthResults.Clear();
+    }
+
+    [RelayCommand]
+    private void RefreshWorlds()
+    {
+        InstalledWorlds.Clear();
+        foreach (var w in _main.InstanceService.GetInstalledWorlds(Instance))
+        {
+            InstalledWorlds.Add(new WorldItemViewModel(w, this));
+        }
+    }
+
+    public void DeleteWorld(WorldItemViewModel item)
+    {
+        _main.InstanceService.DeleteWorld(Instance, item.FolderName);
+        RefreshWorlds();
+    }
+
+    [RelayCommand]
+    public async Task LoadLogsAsync()
+    {
+        IsLoadingLogs = true;
+        LogContent = "Загрузка логов...";
+        try
+        {
+            string content = await _main.InstanceService.ReadLatestLogAsync(Instance, maxLines: 300);
+            await Dispatcher.UIThread.InvokeAsync(() => LogContent = content);
+        }
+        catch
+        {
+            LogContent = "Не удалось прочитать файл лога.";
+        }
+        finally
+        {
+            IsLoadingLogs = false;
+        }
+    }
+
+    [RelayCommand]
+    private void RefreshLogs() => _ = LoadLogsAsync();
+
+    [RelayCommand]
+    private void OpenInstanceFolder() =>
+        GamePathService.OpenFolder(_main.InstanceService.GetInstanceDirectory(Instance.Id));
+
+    [RelayCommand]
+    private void OpenModsFolder() =>
+        GamePathService.OpenFolder(_main.InstanceService.GetModsDirectory(Instance.Id));
+
+    [RelayCommand]
+    private void OpenLogsFolder() =>
+        GamePathService.OpenFolder(Path.Combine(_main.InstanceService.GetInstanceDirectory(Instance.Id), "logs"));
+
+    [RelayCommand]
+    private void Close()
+    {
+        _modSearchCts?.Cancel();
+        _modSearchCts?.Dispose();
+        _loaderCts?.Cancel();
+        _loaderCts?.Dispose();
+        ClearModrinthResults();
+        ClearSavedIcons();
+        var oldIcon = IconPreview;
+        IconPreview = null;
+        oldIcon?.Dispose();
+        _main.CloseActiveModal();
+    }
+}

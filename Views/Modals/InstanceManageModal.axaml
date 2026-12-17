@@ -1,0 +1,473 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:modals="clr-namespace:CapeLandLauncher.ViewModels.Modals"
+             xmlns:services="clr-namespace:CapeLandLauncher.Services"
+             x:Class="CapeLandLauncher.Views.Modals.InstanceManageModal"
+             x:DataType="modals:InstanceManageViewModel">
+
+	<UserControl.Styles>
+		<Style Selector="Button.manage-side-btn">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="Foreground" Value="#8E95A5"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="CornerRadius" Value="10"/>
+			<Setter Property="Padding" Value="12,9"/>
+			<Setter Property="HorizontalAlignment" Value="Stretch"/>
+			<Setter Property="HorizontalContentAlignment" Value="Left"/>
+			<Setter Property="FontSize" Value="12.5"/>
+			<Setter Property="FontWeight" Value="SemiBold"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="{TemplateBinding Background}"
+					        CornerRadius="{TemplateBinding CornerRadius}"
+					        Padding="{TemplateBinding Padding}">
+						<ContentPresenter Content="{TemplateBinding Content}"
+						                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+						                  VerticalAlignment="Center"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.manage-side-btn:pointerover">
+			<Setter Property="Background" Value="#14FFFFFF"/>
+			<Setter Property="Foreground" Value="#FFFFFF"/>
+		</Style>
+		<Style Selector="Button.manage-side-btn.active">
+			<Setter Property="Background" Value="#FFFFFF"/>
+			<Setter Property="Foreground" Value="#090A0E"/>
+		</Style>
+	</UserControl.Styles>
+
+	<Border Classes="modal-card"
+	        Background="#F50E1017"
+	        BorderBrush="#222636"
+	        BorderThickness="1"
+	        CornerRadius="22"
+	        Width="840"
+	        Height="570"
+	        Padding="20">
+		<Grid ColumnDefinitions="175, *">
+
+			<Border Grid.Column="0"
+			        Background="#12141E"
+			        CornerRadius="16"
+			        Padding="12"
+			        Margin="0,0,18,0">
+				<Grid RowDefinitions="Auto, *, Auto">
+					<StackPanel Grid.Row="0" Spacing="8" Margin="0,2,0,16" HorizontalAlignment="Center">
+						<Button Click="OnPickIconClicked"
+						        Background="#0DFFFFFF"
+						        BorderBrush="#24FFFFFF"
+						        BorderThickness="1"
+						        CornerRadius="14"
+						        Width="64"
+						        Height="64"
+						        Padding="0"
+						        HorizontalAlignment="Center"
+						        Cursor="Hand"
+						        ToolTip.Tip="Сменить иконку">
+							<Image Source="{Binding IconPreview}" Stretch="UniformToFill" Margin="4"/>
+						</Button>
+						<TextBlock Text="{Binding Instance.Name}"
+						           Foreground="#FFFFFF"
+						           FontSize="13.5"
+						           FontWeight="Bold"
+						           HorizontalAlignment="Center"
+						           TextTrimming="CharacterEllipsis"
+						           MaxWidth="145"/>
+						<TextBlock Text="{Binding Instance.MinecraftVersion}"
+						           Foreground="#71717A"
+						           FontSize="11"
+						           HorizontalAlignment="Center"/>
+					</StackPanel>
+
+					<StackPanel Grid.Row="1" Spacing="4">
+						<Button Click="OnTabClicked" Tag="0" Classes="manage-side-btn" Classes.active="{Binding IsGeneralTab}" Content="Общие"/>
+						<Button Click="OnTabClicked" Tag="1" Classes="manage-side-btn" Classes.active="{Binding IsVersionTab}" Content="Версия и ядро"/>
+						<Button Click="OnTabClicked" Tag="2" Classes="manage-side-btn" Classes.active="{Binding IsModsTab}" Content="Моды и контент"/>
+						<Button Click="OnTabClicked" Tag="3" Classes="manage-side-btn" Classes.active="{Binding IsWorldsTab}" Content="Миры"/>
+						<Button Click="OnTabClicked" Tag="4" Classes="manage-side-btn" Classes.active="{Binding IsLogsTab}" Content="Логи"/>
+					</StackPanel>
+
+					<Button Grid.Row="2"
+					        Command="{Binding OpenInstanceFolderCommand}"
+					        Classes="pill-action-btn"
+					        Padding="10,8"
+					        HorizontalAlignment="Stretch"
+					        HorizontalContentAlignment="Center">
+						<TextBlock Text="Папка сборки" FontSize="11.5" FontWeight="SemiBold"/>
+					</Button>
+				</Grid>
+			</Border>
+
+			<Grid Grid.Column="1" RowDefinitions="Auto, *, Auto">
+
+				<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,14">
+					<TextBlock Grid.Column="0" Text="УПРАВЛЕНИЕ СБОРКОЙ" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="19" VerticalAlignment="Center"/>
+					<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+						<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+					</Button>
+				</Grid>
+
+				<Panel Grid.Row="1">
+
+					<ScrollViewer IsVisible="{Binding IsGeneralTab}" VerticalScrollBarVisibility="Auto">
+						<StackPanel Spacing="12" Margin="0,0,6,0">
+							<Border Background="#131620" CornerRadius="14" Padding="14">
+								<StackPanel Spacing="10">
+									<TextBlock Text="ОСНОВНОЕ" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+									<TextBox Text="{Binding InstanceName, Mode=TwoWay}"
+									         IsEnabled="{Binding IsCustomInstance}"
+									         Watermark="Название сборки..."
+									         Classes="modern-input"/>
+									<TextBox Text="{Binding GroupName, Mode=TwoWay}"
+									         Watermark="Группа..."
+									         Classes="modern-input"/>
+									<Grid ColumnDefinitions="*, *">
+										<CheckBox Grid.Column="0" IsChecked="{Binding IsPinned, Mode=TwoWay}" Content="Закрепить сверху" Classes="mc-check"/>
+										<CheckBox Grid.Column="1" IsChecked="{Binding IsHidden, Mode=TwoWay}" Content="Скрыть профиль" Classes="mc-check"/>
+									</Grid>
+									<CheckBox IsChecked="{Binding EnableCapeLandSkins, Mode=TwoWay}"
+									          IsEnabled="{Binding IsCustomInstance}"
+									          Content="Синхронизация скинов CapeLand (автоустановка мода)"
+									          Classes="mc-check"/>
+
+									<StackPanel Spacing="6" IsVisible="{Binding HasSavedIcons}">
+										<TextBlock Text="ИКОНКИ ИЗ ПАПКИ ICONS" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10"/>
+										<ItemsControl ItemsSource="{Binding SavedIcons}">
+											<ItemsControl.ItemsPanel>
+												<ItemsPanelTemplate>
+													<WrapPanel Orientation="Horizontal"/>
+												</ItemsPanelTemplate>
+											</ItemsControl.ItemsPanel>
+											<ItemsControl.ItemTemplate>
+												<DataTemplate x:DataType="modals:SavedIconOptionViewModel">
+													<Button Click="OnSavedIconClicked"
+													        Background="#0DFFFFFF"
+													        BorderBrush="#2AFFFFFF"
+													        BorderThickness="1"
+													        CornerRadius="9"
+													        Width="38"
+													        Height="38"
+													        Padding="2"
+													        Margin="0,0,6,4"
+													        Cursor="Hand">
+														<Image Source="{Binding Preview}" Stretch="UniformToFill"/>
+													</Button>
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</StackPanel>
+
+									<Button Command="{Binding ClearCustomIconCommand}" Classes="pill-action-btn" HorizontalAlignment="Left" Padding="12,7">
+										<TextBlock Text="Сбросить иконку на стандартную" FontSize="11.5"/>
+									</Button>
+								</StackPanel>
+							</Border>
+
+							<Border Background="#131620" CornerRadius="14" Padding="14" IsVisible="{Binding IsOfficialServer}">
+								<StackPanel Spacing="6">
+									<TextBlock Text="КОМПОНЕНТЫ СЕРВЕРА CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5" Margin="0,0,0,4"/>
+									<CheckBox IsChecked="{Binding IncludeVisualMods, Mode=TwoWay}" Content="Визуальные моды" Classes="mc-check"/>
+									<CheckBox IsChecked="{Binding IncludeShaders, Mode=TwoWay}" Content="Шейдеры" Classes="mc-check"/>
+									<CheckBox IsChecked="{Binding IncludeResourcePacks, Mode=TwoWay}" Content="Ресурс-паки" Classes="mc-check"/>
+									<CheckBox IsChecked="{Binding IncludeEmotes, Mode=TwoWay}" Content="Эмоции (Emotecraft)" Classes="mc-check"/>
+								</StackPanel>
+							</Border>
+
+							<Border Background="#131620" CornerRadius="14" Padding="14">
+								<StackPanel Spacing="8">
+									<TextBlock Text="ПАМЯТЬ И JAVA" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+									<CheckBox IsChecked="{Binding UseCustomRam, Mode=TwoWay}" Content="Индивидуальный объём RAM для этой сборки" Classes="mc-check"/>
+									<StackPanel Spacing="2" IsVisible="{Binding UseCustomRam}">
+										<Grid ColumnDefinitions="*, Auto">
+											<TextBlock Grid.Column="0" Text="Память (RAM)" FontSize="12.5" Foreground="#E4E4E7"/>
+											<TextBlock Grid.Column="1" Text="{Binding CustomRamMb, StringFormat='{}{0} МБ'}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"/>
+										</Grid>
+										<Slider Minimum="1024" Maximum="{Binding MaxSystemRamMb}" TickFrequency="512" IsSnapToTickEnabled="True" Value="{Binding CustomRamMb, Mode=TwoWay}"/>
+									</StackPanel>
+									<TextBox Text="{Binding ExtraJvmArgs, Mode=TwoWay}"
+									         Watermark="Дополнительные JVM-аргументы (необязательно)..."
+									         Classes="modern-input"/>
+								</StackPanel>
+							</Border>
+
+							<Grid ColumnDefinitions="Auto, *, Auto" Margin="0,4,0,4">
+								<Button Grid.Column="0"
+								        Command="{Binding DeleteInstanceCommand}"
+								        IsVisible="{Binding IsCustomInstance}"
+								        Classes="pill-action-btn"
+								        BorderBrush="#55F87171"
+								        Padding="14,9">
+									<TextBlock Text="Удалить сборку" FontSize="12" Foreground="#F87171"/>
+								</Button>
+
+								<Button Grid.Column="2"
+								        Command="{Binding SaveGeneralCommand}"
+								        Classes="pill-action-btn"
+								        Background="#FFFFFF"
+								        BorderBrush="#FFFFFF"
+								        Padding="20,9">
+									<TextBlock Text="Сохранить" FontSize="12.5" FontWeight="Bold" Foreground="#090A0E"/>
+								</Button>
+							</Grid>
+						</StackPanel>
+					</ScrollViewer>
+
+					<StackPanel IsVisible="{Binding IsVersionTab}" Spacing="14">
+						<Border Background="#131620" CornerRadius="14" Padding="16">
+							<StackPanel Spacing="10">
+								<TextBlock Text="ВЕРСИЯ И ЗАГРУЗЧИК" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+
+								<Grid ColumnDefinitions="140, *">
+									<TextBlock Grid.Column="0" Text="Minecraft:" Foreground="#A1A1AA" FontSize="13"/>
+									<TextBlock Grid.Column="1" Text="{Binding Instance.MinecraftVersion}" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
+								</Grid>
+
+								<WrapPanel Orientation="Horizontal" IsEnabled="{Binding IsCustomInstance}" Margin="0,4,0,0">
+									<RadioButton IsChecked="{Binding IsFabricSelected, Mode=TwoWay}" Content="Fabric" Foreground="#E4E4E7" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsQuiltSelected, Mode=TwoWay}" Content="Quilt" Foreground="#E4E4E7" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsNeoForgeSelected, Mode=TwoWay}" Content="NeoForge" Foreground="#E4E4E7" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsForgeSelected, Mode=TwoWay}" Content="Forge" Foreground="#E4E4E7" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsVanillaSelected, Mode=TwoWay}" Content="Vanilla" Foreground="#E4E4E7" GroupName="ManageLoader" Margin="0,0,0,4"/>
+								</WrapPanel>
+
+								<StackPanel Spacing="6" IsVisible="{Binding HasModLoader}" IsEnabled="{Binding IsCustomInstance}">
+									<ProgressBar IsIndeterminate="True" Height="3" Foreground="#FFFFFF" Background="#20FFFFFF" IsVisible="{Binding IsLoadingLoaders}"/>
+									<ComboBox ItemsSource="{Binding AvailableLoaderVersions}"
+									          SelectedItem="{Binding SelectedLoaderVersion, Mode=TwoWay}"
+									          HorizontalAlignment="Stretch"
+									          MaxDropDownHeight="200">
+										<ComboBox.ItemTemplate>
+											<DataTemplate x:DataType="services:LoaderVersionEntry">
+												<TextBlock Text="{Binding Version}" Foreground="#FFFFFF" FontSize="12.5"/>
+											</DataTemplate>
+										</ComboBox.ItemTemplate>
+									</ComboBox>
+								</StackPanel>
+
+								<Button Command="{Binding SaveVersionSettingsCommand}"
+								        IsVisible="{Binding IsCustomInstance}"
+								        Classes="pill-action-btn"
+								        Background="#FFFFFF"
+								        BorderBrush="#FFFFFF"
+								        HorizontalAlignment="Left"
+								        Padding="16,8"
+								        Margin="0,4,0,0">
+									<TextBlock Text="Применить загрузчик" FontSize="12" FontWeight="Bold" Foreground="#090A0E"/>
+								</Button>
+							</StackPanel>
+						</Border>
+
+						<Border Background="#131620" CornerRadius="14" Padding="16">
+							<StackPanel Spacing="10">
+								<TextBlock Text="ЦЕЛОСТНОСТЬ ЯДРА" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+								<TextBlock Text="Если файлы библиотеки повредились или не скачались, вы можете принудительно проверить и докачать ядро этой версии."
+								           Foreground="#A1A1AA" FontSize="12" TextWrapping="Wrap"/>
+								<Button Command="{Binding ReinstallCoreCommand}"
+								        IsEnabled="{Binding !IsReinstallingCore}"
+								        Classes="pill-action-btn"
+								        HorizontalAlignment="Left"
+								        Padding="14,9">
+									<TextBlock Text="Проверить / скачать ядро" FontSize="12.5" FontWeight="SemiBold"/>
+								</Button>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+
+					<Grid IsVisible="{Binding IsModsTab}" RowDefinitions="Auto, *">
+						<Grid Grid.Row="0" ColumnDefinitions="Auto, *, Auto, Auto" Margin="0,0,0,12">
+							<Button Grid.Column="0"
+							        Command="{Binding ToggleModrinthPanelCommand}"
+							        Classes="pill-action-btn"
+							        Background="#FFFFFF"
+							        BorderBrush="#FFFFFF"
+							        Padding="14,8">
+								<TextBlock Text="{Binding ModToggleText}" FontSize="12" FontWeight="Bold" Foreground="#090A0E"/>
+							</Button>
+
+							<Button Grid.Column="2" Command="{Binding RefreshModsCommand}" Classes="pill-action-btn" Padding="12,8" Margin="0,0,8,0">
+								<TextBlock Text="Обновить" FontSize="12"/>
+							</Button>
+
+							<Button Grid.Column="3" Command="{Binding OpenModsFolderCommand}" Classes="pill-action-btn" Padding="12,8">
+								<TextBlock Text="Папка mods" FontSize="12"/>
+							</Button>
+						</Grid>
+
+						<ScrollViewer Grid.Row="1" IsVisible="{Binding !IsModrinthPanelOpen}" VerticalScrollBarVisibility="Auto">
+							<ItemsControl ItemsSource="{Binding InstalledMods}" Margin="0,0,4,0">
+								<ItemsControl.ItemTemplate>
+									<DataTemplate x:DataType="modals:LocalModItemViewModel">
+										<Border Background="#131620" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
+											<Grid ColumnDefinitions="Auto, *, Auto, Auto">
+												<CheckBox Grid.Column="0"
+												          IsChecked="{Binding IsEnabled, Mode=OneWay}"
+												          Command="{Binding ToggleCommand}"
+												          IsEnabled="{Binding CanModify}"
+												          Classes="mc-check"
+												          Margin="0,0,10,0"/>
+
+												<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+													<StackPanel Orientation="Horizontal" Spacing="8">
+														<TextBlock Text="{Binding FileName}" Foreground="#FFFFFF" FontSize="12.5" TextTrimming="CharacterEllipsis" MaxWidth="350"/>
+														<Border Background="#20FFFFFF" CornerRadius="5" Padding="6,1" IsVisible="{Binding IsManaged}">
+															<TextBlock Text="{Binding BadgeText}" Foreground="#E4E4E7" FontSize="10" FontWeight="Bold"/>
+														</Border>
+													</StackPanel>
+													<TextBlock Text="{Binding SizeText}" Foreground="#71717A" FontSize="10.5"/>
+												</StackPanel>
+
+												<Button Grid.Column="3"
+												        Command="{Binding DeleteCommand}"
+												        IsVisible="{Binding CanModify}"
+												        Classes="mini-trash-btn"
+												        ToolTip.Tip="Удалить мод">
+													<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="13" Height="13" Foreground="#A1A1AA"/>
+												</Button>
+											</Grid>
+										</Border>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+
+						<Grid Grid.Row="1" IsVisible="{Binding IsModrinthPanelOpen}" RowDefinitions="Auto, Auto, Auto, *, Auto">
+							<StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
+								<Button Command="{Binding SetModrinthModTypeCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsModrinthModType}" Content="Моды" Padding="12,6"/>
+								<Button Command="{Binding SetModrinthResourcePackTypeCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsModrinthResourcePackType}" Content="Ресурс-паки" Padding="12,6"/>
+								<Button Command="{Binding SetModrinthShaderTypeCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsModrinthShaderType}" Content="Шейдеры" Padding="12,6"/>
+							</StackPanel>
+
+							<Grid Grid.Row="1" ColumnDefinitions="*, Auto" Margin="0,0,0,10">
+								<TextBox Grid.Column="0"
+								         Text="{Binding ModrinthQuery, Mode=TwoWay}"
+								         Watermark="Поиск на Modrinth (Sodium, Iris, Complementary)..."
+								         Classes="modern-input"
+								         Margin="0,0,8,0">
+									<TextBox.KeyBindings>
+										<KeyBinding Gesture="Enter" Command="{Binding SearchModrinthCommand}"/>
+									</TextBox.KeyBindings>
+								</TextBox>
+								<Button Grid.Column="1" Command="{Binding SearchModrinthCommand}" Classes="pill-action-btn" Padding="16,10">
+									<TextBlock Text="Найти" FontSize="12.5" FontWeight="SemiBold"/>
+								</Button>
+							</Grid>
+
+							<ProgressBar Grid.Row="2" IsIndeterminate="True" Height="3" Foreground="#FFFFFF" Background="#20FFFFFF" IsVisible="{Binding IsSearchingModrinth}" Margin="0,0,0,8"/>
+
+							<ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" ScrollChanged="OnModScrollChanged">
+								<ItemsControl ItemsSource="{Binding ModrinthResults}" Margin="0,0,4,0">
+									<ItemsControl.ItemTemplate>
+										<DataTemplate x:DataType="modals:ModrinthHitViewModel">
+											<Border Background="#131620" CornerRadius="12" Padding="12" Margin="0,0,0,8">
+												<Grid ColumnDefinitions="Auto, *, Auto">
+													<Border Grid.Column="0" Width="44" Height="44" CornerRadius="9" Background="#0A0C12" Margin="0,0,12,0" ClipToBounds="True">
+														<Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+													</Border>
+
+													<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Margin="0,0,10,0">
+														<StackPanel Orientation="Horizontal" Spacing="8">
+															<TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13.5" FontWeight="Bold"/>
+															<TextBlock Text="{Binding DownloadsText}" Foreground="#71717A" FontSize="11" VerticalAlignment="Center"/>
+														</StackPanel>
+														<TextBlock Text="{Binding Description}" Foreground="#A1A1AA" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"/>
+													</StackPanel>
+
+													<Button Grid.Column="2"
+													        Command="{Binding InstallCommand}"
+													        Classes="pill-action-btn"
+													        Padding="12,8"
+													        VerticalAlignment="Center">
+														<Button.IsEnabled>
+															<MultiBinding Converter="{x:Static BoolConverters.And}">
+																<Binding Path="!IsInstalling"/>
+																<Binding Path="!IsInstalled"/>
+															</MultiBinding>
+														</Button.IsEnabled>
+														<Panel>
+															<TextBlock Text="Установить" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding !IsInstalled}"/>
+															<TextBlock Text="Установлен" FontSize="12" Foreground="#71717A" IsVisible="{Binding IsInstalled}"/>
+														</Panel>
+													</Button>
+												</Grid>
+											</Border>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+							</ScrollViewer>
+
+							<ProgressBar Grid.Row="4" IsIndeterminate="True" Height="3" Foreground="#FFFFFF" Background="#20FFFFFF" IsVisible="{Binding IsLoadingMore}" Margin="0,6,0,0"/>
+						</Grid>
+					</Grid>
+
+					<Grid IsVisible="{Binding IsWorldsTab}" RowDefinitions="Auto, *">
+						<Button Grid.Row="0" Command="{Binding RefreshWorldsCommand}" Classes="pill-action-btn" HorizontalAlignment="Left" Padding="12,7" Margin="0,0,0,10">
+							<TextBlock Text="Обновить список миров" FontSize="12"/>
+						</Button>
+
+						<ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+							<ItemsControl ItemsSource="{Binding InstalledWorlds}" Margin="0,0,4,0">
+								<ItemsControl.ItemTemplate>
+									<DataTemplate x:DataType="modals:WorldItemViewModel">
+										<Border Background="#131620" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+											<Grid ColumnDefinitions="*, Auto, Auto">
+												<StackPanel Grid.Column="0" Spacing="2">
+													<TextBlock Text="{Binding FolderName}" Foreground="#FFFFFF" FontSize="13.5" FontWeight="Bold"/>
+													<StackPanel Orientation="Horizontal" Spacing="10">
+														<TextBlock Text="{Binding SizeText}" Foreground="#A1A1AA" FontSize="11"/>
+														<TextBlock Text="{Binding LastModifiedText}" Foreground="#71717A" FontSize="11"/>
+													</StackPanel>
+												</StackPanel>
+
+												<Button Grid.Column="1" Command="{Binding OpenFolderCommand}" Classes="pill-action-btn" Padding="10,6" Margin="0,0,6,0">
+													<TextBlock Text="Папка" FontSize="11.5"/>
+												</Button>
+
+												<Button Grid.Column="2" Command="{Binding DeleteCommand}" Classes="mini-trash-btn" ToolTip.Tip="Удалить мир">
+													<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="13" Height="13" Foreground="#A1A1AA"/>
+												</Button>
+											</Grid>
+										</Border>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+					</Grid>
+
+					<Grid IsVisible="{Binding IsLogsTab}" RowDefinitions="Auto, *">
+						<StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+							<Button Command="{Binding RefreshLogsCommand}" Classes="pill-action-btn" Padding="12,7">
+								<TextBlock Text="Обновить лог" FontSize="12"/>
+							</Button>
+							<Button Command="{Binding OpenLogsFolderCommand}" Classes="pill-action-btn" Padding="12,7">
+								<TextBlock Text="Папка logs" FontSize="12"/>
+							</Button>
+						</StackPanel>
+
+						<TextBox Grid.Row="1"
+						         Text="{Binding LogContent, Mode=OneWay}"
+						         IsReadOnly="True"
+						         AcceptsReturn="True"
+						         TextWrapping="NoWrap"
+						         FontFamily="Consolas, Monospace"
+						         FontSize="11"
+						         Background="#0B0C11"
+						         Foreground="#D4D4D8"
+						         BorderBrush="#1E212E"
+						         CornerRadius="12"
+						         Padding="12"/>
+					</Grid>
+				</Panel>
+
+				<TextBlock Grid.Row="2"
+				           Text="{Binding StatusMessage}"
+				           Foreground="{Binding StatusColor}"
+				           FontSize="11.5"
+				           Margin="0,10,0,0"
+				           IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+			</Grid>
+		</Grid>
+	</Border>
+</UserControl>

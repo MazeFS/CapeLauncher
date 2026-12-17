@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:modals="clr-namespace:CapeLandLauncher.ViewModels.Modals"
+             xmlns:md="https://github.com/whistyun/Markdown.Avalonia"
+             x:Class="CapeLandLauncher.Views.Modals.ServerInfoModal"
+             x:DataType="modals:ServerInfoModalViewModel">
+
+	<Border Classes="modal-card"
+	        Background="#F50E1017"
+	        BorderBrush="#222636"
+	        BorderThickness="1"
+	        CornerRadius="22"
+	        Width="740"
+	        Height="470"
+	        Padding="24">
+		<Grid RowDefinitions="Auto, *">
+
+			<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,16">
+				<TextBlock Grid.Column="0" Text="CAPELAND SERVER" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="20" VerticalAlignment="Center"/>
+				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+				</Button>
+			</Grid>
+
+			<Grid Grid.Row="1" ColumnDefinitions="1.25*, 0.85*">
+				<Border Grid.Column="0" Background="#131620" CornerRadius="16" Padding="18" Margin="0,0,14,0">
+					<Grid RowDefinitions="Auto, *">
+						<TextBlock Grid.Row="0" Text="НОВОСТИ" FontFamily="{StaticResource MinecraftFont}" Foreground="#A1A1AA" FontSize="13" Margin="0,0,0,10"/>
+						<md:MarkdownScrollViewer Grid.Row="1" Markdown="{Binding Main.ServerNews}" TextElement.FontSize="12" Opacity="0.80"/>
+					</Grid>
+				</Border>
+
+				<Border Grid.Column="1" Background="#131620" CornerRadius="16" Padding="18">
+					<Grid RowDefinitions="Auto, Auto, *">
+						<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,8">
+							<TextBlock Grid.Column="0" Text="ОНЛАЙН" FontFamily="{StaticResource MinecraftFont}" Foreground="#A1A1AA" FontSize="13" VerticalAlignment="Center"/>
+							<Border Grid.Column="1" Background="#16FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="8" Padding="9,3">
+								<TextBlock Text="{Binding Main.OnlineCountText}" Foreground="#FFFFFF" FontSize="12" FontWeight="Bold"/>
+							</Border>
+						</Grid>
+
+						<StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7" Margin="0,0,0,14">
+							<Ellipse Width="7" Height="7" Fill="#FFFFFF" IsVisible="{Binding Main.IsServerOnline}" VerticalAlignment="Center"/>
+							<Ellipse Width="7" Height="7" Fill="#52525B" IsVisible="{Binding !Main.IsServerOnline}" VerticalAlignment="Center"/>
+							<TextBlock Text="{Binding Main.ServerStateText}" Foreground="#8E95A5" FontSize="12"/>
+						</StackPanel>
+
+						<ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+							<ItemsControl ItemsSource="{Binding Main.OnlinePlayerHeads}" IsVisible="{Binding Main.HasOnlineHeads}">
+								<ItemsControl.ItemsPanel>
+									<ItemsPanelTemplate>
+										<WrapPanel Orientation="Horizontal"/>
+									</ItemsPanelTemplate>
+								</ItemsControl.ItemsPanel>
+								<ItemsControl.ItemTemplate>
+									<DataTemplate>
+										<Border CornerRadius="6" Width="30" Height="30" Margin="0,0,6,6" ClipToBounds="True" BorderBrush="#28FFFFFF" BorderThickness="1">
+											<Image Source="{Binding}" Stretch="Uniform"/>
+										</Border>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+					</Grid>
+				</Border>
+			</Grid>
+		</Grid>
+	</Border>
+</UserControl>
