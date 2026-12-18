@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using CapeLandLauncher.Services;
+using CapeLandLauncher.ViewModels;
 using CapeLandLauncher.Views;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,6 +28,12 @@ public partial class App : Application
             var mainWin = new MainWindow();
             desktop.MainWindow = mainWin;
             mainWin.Show();
+
+            // Initialize MainViewModel after window is created (to avoid circular dependency)
+            if (mainWin.DataContext is MainViewModel mainVm)
+            {
+                _ = mainVm.InitializeAsync();
+            }
         }
     }
 }

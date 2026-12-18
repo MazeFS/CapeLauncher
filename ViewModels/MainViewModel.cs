@@ -81,7 +81,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     [ObservableProperty] private NavigationTab _currentTab = NavigationTab.Home;
     [ObservableProperty] private bool _isTransitionReversed;
-    [ObservableProperty] private ViewModelBase _currentPageViewModel;
+    [ObservableProperty] private ViewModelBase? _currentPageViewModel;
     [ObservableProperty] private ViewModelBase? _activeModalViewModel;
 
     [ObservableProperty] private bool _isAuthenticated;
@@ -200,23 +200,24 @@ public sealed partial class MainViewModel : ViewModelBase
                          ?? allInstances.FirstOrDefault(i => !i.IsHidden)
                          ?? official;
 
-        _currentPageViewModel = null!; // Will be set when first accessed
-
-        // Defer event subscription to avoid circular dependency
-        Task.Run(async () =>
-        {
-            await Task.Yield();
-            var homePage = HomePage; // This will trigger lazy resolution
-            homePage.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(HomeViewModel.IsTutorialOpen))
-                    OnPropertyChanged(nameof(IsHomeSkinActive));
-            };
-        });
-
         _isInitializing = false;
         _ = RestoreSessionAndStatusAsync();
         _manifestLoadTask = Task.Run(CheckForUpdatesAndNewsAsync);
+    }
+
+    public Task InitializeAsync()
+    {
+        // Initialize current page to Home (now safe after constructor, avoids circular DI dependency)
+        CurrentPageViewModel = HomePage;
+
+        // Subscribe to HomePage property changes
+        HomePage.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(HomeViewModel.IsTutorialOpen))
+                OnPropertyChanged(nameof(IsHomeSkinActive));
+        };
+
+        return Task.CompletedTask;
     }
 
     private void InitSystemRamBounds()
