@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -91,16 +92,18 @@ public sealed partial class ModrinthHitViewModel : ObservableObject
 public sealed partial class WorldItemViewModel : ObservableObject
 {
     private readonly InstanceManageViewModel _owner;
+    private readonly IGamePathService _gamePathService;
     public LocalWorldEntry Entry { get; }
 
     public string FolderName => Entry.FolderName;
     public string SizeText { get; }
     public string LastModifiedText { get; }
 
-    public WorldItemViewModel(LocalWorldEntry entry, InstanceManageViewModel owner)
+    public WorldItemViewModel(LocalWorldEntry entry, InstanceManageViewModel owner, IGamePathService gamePathService)
     {
         Entry = entry;
         _owner = owner;
+        _gamePathService = gamePathService;
         SizeText = entry.SizeBytes >= 1024 * 1024
             ? $"{entry.SizeBytes / (1024.0 * 1024.0):0.0} МБ"
             : $"{Math.Max(1, entry.SizeBytes / 1024)} КБ";
@@ -108,7 +111,7 @@ public sealed partial class WorldItemViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenFolder() => GamePathService.OpenFolder(Entry.FullPath);
+    private void OpenFolder() => _gamePathService.OpenFolder(Entry.FullPath);
 
     [RelayCommand]
     private void Delete() => _owner.DeleteWorld(this);
@@ -120,6 +123,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     private const int PageSize = 20;
 
     private readonly MainViewModel _main;
+    private readonly IGamePathService _gamePathService;
     private CancellationTokenSource? _modSearchCts;
     private CancellationTokenSource? _loaderCts;
     private int _currentOffset;
@@ -213,9 +217,10 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
     public string ModToggleText => IsModrinthPanelOpen ? "Назад к установленным" : "Добавить моды / паки";
 
-    public InstanceManageViewModel(MainViewModel main, InstanceConfig instance, int initialTabIndex = 0)
+    public InstanceManageViewModel(MainViewModel main, InstanceConfig instance, int initialTabIndex = 0, IGamePathService? gamePathService = null)
     {
         _main = main;
+        _gamePathService = gamePathService ?? Program.Services.GetRequiredService<IGamePathService>();
         Instance = instance;
 
         _thumbHttpClient = HttpClientPool.Shared;
@@ -884,7 +889,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         InstalledWorlds.Clear();
         foreach (var w in _main.InstanceService.GetInstalledWorlds(Instance))
         {
-            InstalledWorlds.Add(new WorldItemViewModel(w, this));
+            InstalledWorlds.Add(new WorldItemViewModel(w, this, _gamePathService));
         }
     }
 
@@ -919,15 +924,15 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
     [RelayCommand]
     private void OpenInstanceFolder() =>
-        GamePathService.OpenFolder(_main.InstanceService.GetInstanceDirectory(Instance.Id));
+        _gamePathService.OpenFolder(_main.InstanceService.GetInstanceDirectory(Instance.Id));
 
     [RelayCommand]
     private void OpenModsFolder() =>
-        GamePathService.OpenFolder(_main.InstanceService.GetModsDirectory(Instance.Id));
+        _gamePathService.OpenFolder(_main.InstanceService.GetModsDirectory(Instance.Id));
 
     [RelayCommand]
     private void OpenLogsFolder() =>
-        GamePathService.OpenFolder(Path.Combine(_main.InstanceService.GetInstanceDirectory(Instance.Id), "logs"));
+        _gamePathService.OpenFolder(Path.Combine(_main.InstanceService.GetInstanceDirectory(Instance.Id), "logs"));
 
     [RelayCommand]
     private void Close()

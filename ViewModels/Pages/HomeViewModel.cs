@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using CapeLandLauncher.Models;
+using CapeLandLauncher.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
@@ -17,6 +18,8 @@ public sealed partial class HomeViewModel : ViewModelBase
 {
     private CancellationTokenSource? _statsCts;
 
+    public IInstanceService InstanceService { get; }
+    public IAuthService AuthService { get; }
     public MainViewModel Main { get; }
 
     [ObservableProperty] private string _activeInstanceName = "CapeLand";
@@ -36,8 +39,10 @@ public sealed partial class HomeViewModel : ViewModelBase
     [ObservableProperty] private string _tutorialStepBadge = "1 / 4";
     [ObservableProperty] private string _tutorialNextButtonText = "Далее";
 
-    public HomeViewModel(MainViewModel main)
+    public HomeViewModel(IInstanceService instanceService, IAuthService authService, MainViewModel main)
     {
+        InstanceService = instanceService;
+        AuthService = authService;
         Main = main;
         RefreshActiveInstanceInfo();
 
@@ -117,7 +122,7 @@ public sealed partial class HomeViewModel : ViewModelBase
         Bitmap? nextIcon = null;
         try
         {
-            string? customPath = Main.InstanceService.ResolveCustomIconFullPath(inst);
+            string? customPath = InstanceService.ResolveCustomIconFullPath(inst);
             if (!string.IsNullOrEmpty(customPath))
             {
                 using var fs = File.OpenRead(customPath);

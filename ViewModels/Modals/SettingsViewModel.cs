@@ -11,6 +11,7 @@ namespace CapeLandLauncher.ViewModels.Modals;
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly MainViewModel _main;
+    private readonly IGamePathService _gamePathService;
 
     public int MaxSystemRamMb => _main.MaxSystemRamMb;
     public bool CanModifyFiles => !_main.IsBusy;
@@ -21,9 +22,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _statusColor = "#A1A1AA";
 
-    public SettingsViewModel(MainViewModel main)
+    public SettingsViewModel(MainViewModel main, IGamePathService gamePathService)
     {
         _main = main;
+        _gamePathService = gamePathService;
         _allocatedRamMb = main.AllocatedRamMb;
         _closeAfterLaunch = main.CloseAfterLaunch;
         _userZoomScale = main.UserZoomScale;
@@ -34,10 +36,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     partial void OnUserZoomScaleChanged(double value) => _main.UserZoomScale = value;
 
     [RelayCommand]
-    private void OpenRootFolder() => GamePathService.OpenFolder(_main.GamePath);
+    private void OpenRootFolder() => _gamePathService.OpenFolder(_main.GamePath);
 
     [RelayCommand]
-    private void OpenIconsFolder() => GamePathService.OpenFolder(_main.InstanceService.IconsPath);
+    private void OpenIconsFolder() => _gamePathService.OpenFolder(_main.InstanceService.IconsPath);
 
     [RelayCommand]
     private void ClearCoreCache()

@@ -63,7 +63,7 @@ public sealed partial class ProfileTileViewModel : ObservableObject
         _iconBitmap = LoadBitmap(config, main.InstanceService);
     }
 
-    private static Bitmap? LoadBitmap(InstanceConfig config, InstanceService service)
+    private static Bitmap? LoadBitmap(InstanceConfig config, IInstanceService service)
     {
         try
         {
@@ -133,6 +133,7 @@ public sealed partial class ProfilesViewModel : ViewModelBase
 {
     private readonly List<ProfileTileViewModel> _allTiles = new();
 
+    public IInstanceService InstanceService { get; }
     public MainViewModel Main { get; }
     public ObservableCollection<ProfileGroupViewModel> Groups { get; } = new();
 
@@ -141,8 +142,9 @@ public sealed partial class ProfilesViewModel : ViewModelBase
     [ObservableProperty] private bool _showHidden;
     [ObservableProperty] private bool _isEmpty;
 
-    public ProfilesViewModel(MainViewModel main)
+    public ProfilesViewModel(IInstanceService instanceService, MainViewModel main)
     {
+        InstanceService = instanceService;
         Main = main;
         ReloadProfiles();
     }
@@ -180,7 +182,7 @@ public sealed partial class ProfilesViewModel : ViewModelBase
         }
         _allTiles.Clear();
 
-        List<InstanceConfig> configs = Main.InstanceService.LoadAllInstances(includeHidden: ShowHidden);
+        List<InstanceConfig> configs = InstanceService.LoadAllInstances(includeHidden: ShowHidden);
         foreach (var cfg in configs)
         {
             _allTiles.Add(new ProfileTileViewModel(cfg, Main, this));

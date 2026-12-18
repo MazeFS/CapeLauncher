@@ -69,7 +69,7 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
 public sealed partial class WardrobeViewModel : ViewModelBase
 {
     private const string BaseSiteUrl = "https://capeland.ru";
-    private readonly HttpClient _httpClient;
+    // Use shared HttpClient from pool
     private readonly ConcurrentDictionary<string, byte[]> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<WardrobeItemViewModel> _loadedItems = new();
     private CancellationTokenSource? _loadCts;
@@ -104,9 +104,6 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     public WardrobeViewModel(MainViewModel main)
     {
         Main = main;
-
-        _httpClient = HttpClientPool.Shared;
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0");
 
         SyncFromMainTextures();
     }
@@ -315,7 +312,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             using var req = new HttpRequestMessage(HttpMethod.Post, equipUrl);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.Token);
 
-            using var res = await _httpClient.SendAsync(req);
+            using var res = await HttpClientPool.Shared.SendAsync(req);
             string resBody = await res.Content.ReadAsStringAsync();
 
             if (!res.IsSuccessStatusCode)
@@ -380,7 +377,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
-        using var res = await _httpClient.SendAsync(req, ct);
+        using var res = await HttpClientPool.Shared.SendAsync(req, ct);
         if (!res.IsSuccessStatusCode) return null;
 
         return await res.Content.ReadAsStringAsync(ct);
@@ -476,7 +473,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         if (_textureCache.TryGetValue(url, out byte[]? cached))
             return cached;
 
-        byte[] data = await _httpClient.GetByteArrayAsync(url, ct);
+        byte[] data = await HttpClientPool.Shared.GetByteArrayAsync(url, ct);
         if (data.Length < 24) return null;
 
         // Limit cache size - simple approach: clear if too large
@@ -548,7 +545,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         _loadCts?.Dispose();
         _loadCts = null;
 
-        _httpClient?.Dispose();
+        // HttpClient is managed by pool
 
         foreach (var item in _loadedItems)
             item.DisposeThumbnail();

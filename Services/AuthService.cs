@@ -27,7 +27,7 @@ public sealed record UserProfile(
     string Token
 );
 
-public sealed class AuthService
+public sealed class AuthService : IAuthService
 {
     private const string BaseApiUrl = "https://capeland.ru";
     private readonly HttpClient _httpClient;

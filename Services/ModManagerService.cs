@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace CapeLandLauncher.Services;
 
-public sealed class ModManagerService
+public sealed class ModManagerService : IModManagerService
 {
     private readonly HttpClient _httpClient;
 
@@ -259,7 +259,7 @@ public sealed class ModManagerService
         }
     }
 
-    public static void EnsureRuntimeUnixPermissions(string runtimeDirectory)
+    public void EnsureRuntimeUnixPermissions(string runtimeDirectory)
     {
         if (OperatingSystem.IsWindows() || !Directory.Exists(runtimeDirectory)) return;
 

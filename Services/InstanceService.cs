@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 
 namespace CapeLandLauncher.Services;
 
-public sealed class InstanceService
+public sealed class InstanceService : IInstanceService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -21,7 +21,7 @@ public sealed class InstanceService
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly ModManagerService _modManager;
+    private readonly IModManagerService _modManager;
 
     public string RootPath { get; }
     public string SharedPath { get; }
@@ -29,7 +29,7 @@ public sealed class InstanceService
     public string IconsPath { get; }
     public string ManagedModsCachePath { get; }
 
-    public InstanceService(string rootGamePath, ModManagerService? modManager = null)
+    public InstanceService(string rootGamePath, IModManagerService? modManager = null)
     {
         RootPath = Path.GetFullPath(rootGamePath);
         SharedPath = Path.Combine(RootPath, "shared");
@@ -354,7 +354,7 @@ public sealed class InstanceService
     public async Task SyncManagedModsAsync(
         InstanceConfig instance,
         IReadOnlyList<ManagedModInfo> availableMods,
-        ModrinthService? modrinthService = null,
+        IModrinthService? modrinthService = null,
         IProgress<(double Percent, string Status)>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -409,7 +409,7 @@ public sealed class InstanceService
         InstanceConfig instance,
         string instanceDir,
         string modsDir,
-        ModrinthService? modrinthService,
+        IModrinthService? modrinthService,
         IProgress<(double Percent, string Status)>? progress,
         CancellationToken cancellationToken)
     {

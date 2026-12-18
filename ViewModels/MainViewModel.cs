@@ -8,6 +8,7 @@ using CapeLandLauncher.ViewModels.Modals;
 using CapeLandLauncher.ViewModels.Pages;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -28,11 +29,15 @@ namespace CapeLandLauncher.ViewModels;
 
 public sealed partial class MainViewModel : ViewModelBase
 {
-    private readonly ModManagerService _modManagerService = new();
     private readonly HttpClient _httpClient;
     private readonly string _settingsFilePath;
     private readonly string _versionsFilePath;
+    private readonly IServiceProvider _serviceProvider;
     private readonly List<ManagedModInfo> _managedMods = new();
+
+    private HomeViewModel? _homePage;
+    private ProfilesViewModel? _profilesPage;
+    private WardrobeViewModel? _wardrobePage;
 
     private bool _isInitializing = true;
     private bool _isManifestLoaded;
@@ -59,19 +64,20 @@ public sealed partial class MainViewModel : ViewModelBase
     private string[] _resourcesUrls = { $"{BaseReleaseUrl}/resourcepacks.zip" };
 
     public string GamePath { get; }
-    public AuthService AuthService { get; }
-    public InstanceService InstanceService { get; }
-    public VersionManifestService VersionManifestService { get; }
-    public ModrinthService ModrinthService { get; }
-    public MinecraftLauncherService LauncherService { get; }
+    public IAuthService AuthService { get; }
+    public IInstanceService InstanceService { get; }
+    public IVersionManifestService VersionManifestService { get; }
+    public IModrinthService ModrinthService { get; }
+    public IMinecraftLauncherService LauncherService { get; }
+    public IModManagerService ModManagerService { get; }
 
     public UserProfile? CurrentProfile { get; private set; }
     public InstanceConfig? ActiveInstance { get; private set; }
     public bool HasCompletedTutorial { get; private set; }
 
-    public HomeViewModel HomePage { get; }
-    public ProfilesViewModel ProfilesPage { get; }
-    public WardrobeViewModel WardrobePage { get; }
+    public HomeViewModel HomePage => _homePage ??= _serviceProvider.GetRequiredService<HomeViewModel>();
+    public ProfilesViewModel ProfilesPage => _profilesPage ??= _serviceProvider.GetRequiredService<ProfilesViewModel>();
+    public WardrobeViewModel WardrobePage => _wardrobePage ??= _serviceProvider.GetRequiredService<WardrobeViewModel>();
 
     [ObservableProperty] private NavigationTab _currentTab = NavigationTab.Home;
     [ObservableProperty] private bool _isTransitionReversed;
@@ -152,31 +158,31 @@ public sealed partial class MainViewModel : ViewModelBase
     public bool IsHomeSkinActive => IsAuthenticated && IsHomeTab && !IsModalOpen && !HomePage.IsTutorialOpen;
     public bool IsWardrobeSkinActive => IsAuthenticated && IsWardrobeTab && !IsModalOpen;
 
-    public MainViewModel()
+    public MainViewModel(
+        IGamePathService gamePathService,
+        IAuthService authService,
+        IInstanceService instanceService,
+        IVersionManifestService versionManifestService,
+        IModrinthService modrinthService,
+        IMinecraftLauncherService launcherService,
+        IModManagerService modManagerService,
+        IServiceProvider serviceProvider)
     {
-        var handler = new SocketsHttpHandler
-        {
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            AutomaticDecompression = DecompressionMethods.All
-        };
-
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(15)
-        };
+        _serviceProvider = serviceProvider;
+        _httpClient = HttpClientPool.Shared;
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
 
-        GamePath = GamePathService.GetGameFolderPath();
+        GamePath = gamePathService.GetGameFolderPath();
         _settingsFilePath = Path.Combine(GamePath, "launcher_settings.json");
         _versionsFilePath = Path.Combine(GamePath, "installed_versions.json");
 
-        AuthService = new AuthService(GamePath);
-        InstanceService = new InstanceService(GamePath, _modManagerService);
-        VersionManifestService = new VersionManifestService(InstanceService.SharedPath);
-        ModrinthService = new ModrinthService(_modManagerService);
-        LauncherService = new MinecraftLauncherService(InstanceService.SharedPath, _modManagerService);
+        AuthService = authService;
+        InstanceService = instanceService;
+        VersionManifestService = versionManifestService;
+        ModrinthService = modrinthService;
+        LauncherService = launcherService;
+        ModManagerService = modManagerService;
 
         _managedMods.Add(new ManagedModInfo(
             "skins",
@@ -194,16 +200,19 @@ public sealed partial class MainViewModel : ViewModelBase
                          ?? allInstances.FirstOrDefault(i => !i.IsHidden)
                          ?? official;
 
-        HomePage = new HomeViewModel(this);
-        ProfilesPage = new ProfilesViewModel(this);
-        WardrobePage = new WardrobeViewModel(this);
-        _currentPageViewModel = HomePage;
+        _currentPageViewModel = null!; // Will be set when first accessed
 
-        HomePage.PropertyChanged += (_, e) =>
+        // Defer event subscription to avoid circular dependency
+        Task.Run(async () =>
         {
-            if (e.PropertyName == nameof(HomeViewModel.IsTutorialOpen))
-                OnPropertyChanged(nameof(IsHomeSkinActive));
-        };
+            await Task.Yield();
+            var homePage = HomePage; // This will trigger lazy resolution
+            homePage.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(HomeViewModel.IsTutorialOpen))
+                    OnPropertyChanged(nameof(IsHomeSkinActive));
+            };
+        });
 
         _isInitializing = false;
         _ = RestoreSessionAndStatusAsync();
@@ -326,7 +335,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     [RelayCommand]
     private void OpenSettingsModal() =>
-        ActiveModalViewModel = new SettingsViewModel(this);
+        ActiveModalViewModel = new SettingsViewModel(this, _serviceProvider.GetRequiredService<IGamePathService>());
 
     [RelayCommand]
     public void CloseActiveModal() => ActiveModalViewModel = null;
@@ -1072,7 +1081,7 @@ public sealed partial class MainViewModel : ViewModelBase
                 StatusText = $"Ядро: {p.Status}";
             });
 
-            await _modManagerService.DownloadAndExtractPackAsync(_coreUrls, sharedPath, coreProgress);
+            await ModManagerService.DownloadAndExtractPackAsync(_coreUrls, sharedPath, coreProgress);
             UnwrapNestedCoreFolders(sharedPath);
 
             if (!HasOfficialCoreOnDisk())
@@ -1131,7 +1140,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             if (IsEmotesUpdateAvailable) SafeDeleteDirectory(emotesFolder);
-            await _modManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress);
 
             CurrentEmotesVersion = LatestEmotesVersion;
             IsEmotesUpdateAvailable = false;
@@ -1148,7 +1157,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             if (IsShadersUpdateAvailable) SafeDeleteDirectory(shadersFolder);
-            await _modManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress);
             FlattenArchivesSafely(shadersFolder, "*.zip");
 
             CurrentShadersVersion = LatestShadersVersion;
@@ -1166,7 +1175,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             if (IsResourcesUpdateAvailable) SafeDeleteDirectory(resourcePacksFolder);
-            await _modManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress);
             FlattenArchivesSafely(resourcePacksFolder, "*.zip");
             EnableAllResourcePacks(instanceDir);
 
@@ -1193,7 +1202,7 @@ public sealed partial class MainViewModel : ViewModelBase
         });
 
         string javaUrl = $"https://api.adoptium.net/v3/binary/latest/{requiredMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
-        await _modManagerService.DownloadAndExtractPackAsync(javaUrl, runtimeDir, javaProgress);
+        await ModManagerService.DownloadAndExtractPackAsync(javaUrl, runtimeDir, javaProgress);
         ModManagerService.EnsureRuntimeUnixPermissions(runtimeDir);
     }
 
@@ -1225,7 +1234,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
         try
         {
-            await _modManagerService.DownloadAndExtractPackAsync(urls, tempDir, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(urls, tempDir, progress);
             string[] newJars = Directory.Exists(tempDir)
                 ? Directory.GetFiles(tempDir, "*.jar", SearchOption.AllDirectories)
                 : Array.Empty<string>();
@@ -1307,7 +1316,7 @@ public sealed partial class MainViewModel : ViewModelBase
         string newExePath = Path.Combine(GamePath, "CapeLandLauncher_new.exe");
         if (File.Exists(newExePath)) File.Delete(newExePath);
 
-        await _modManagerService.DownloadDirectFileAsync(_launcherDownloadUrl, GamePath, "CapeLandLauncher_new.exe", updateProgress);
+        await ModManagerService.DownloadDirectFileAsync(_launcherDownloadUrl, GamePath, "CapeLandLauncher_new.exe", updateProgress);
         ApplyWindowsLauncherUpdate(newExePath);
     }
 

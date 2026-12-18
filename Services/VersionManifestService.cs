@@ -36,7 +36,7 @@ public sealed record InstalledVersionInfo(
     int RequiredJavaMajor
 );
 
-public sealed class VersionManifestService
+public sealed class VersionManifestService : IVersionManifestService
 {
     private readonly string _sharedPath;
     private readonly string _cachePath;

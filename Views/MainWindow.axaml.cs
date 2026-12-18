@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
 using CapeLandLauncher.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 
 namespace CapeLandLauncher.Views;
@@ -14,7 +15,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        DataContext = new MainViewModel();
+        DataContext = Program.Services.GetRequiredService<MainViewModel>();
 
         LoadWindowIcon();
 

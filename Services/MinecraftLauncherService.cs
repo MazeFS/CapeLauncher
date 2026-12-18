@@ -27,12 +27,12 @@ public sealed record LaunchRequest(
     string? ExtraJvmArgs = null
 );
 
-public sealed class MinecraftLauncherService
+public sealed class MinecraftLauncherService : IMinecraftLauncherService
 {
     private readonly string _sharedPath;
-    private readonly ModManagerService _modManager;
+    private readonly IModManagerService _modManager;
 
-    public MinecraftLauncherService(string sharedPath, ModManagerService? modManager = null)
+    public MinecraftLauncherService(string sharedPath, IModManagerService? modManager = null)
     {
         _sharedPath = Path.GetFullPath(sharedPath);
         _modManager = modManager ?? new ModManagerService();
@@ -1658,7 +1658,7 @@ public sealed class MinecraftLauncherService
 
             if (candidates.Count > 0)
             {
-                ModManagerService.EnsureRuntimeUnixPermissions(baseDir);
+                _modManager.EnsureRuntimeUnixPermissions(baseDir);
                 return candidates[0].Path;
             }
         }

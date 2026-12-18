@@ -8,9 +8,9 @@ using System.Text;
 
 namespace CapeLandLauncher.Services;
 
-public static class GamePathService
+public sealed class GamePathService : IGamePathService
 {
-    public static string GetGameFolderPath()
+    public string GetGameFolderPath()
     {
         string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -28,7 +28,7 @@ public static class GamePathService
         return Path.Combine(userHome, ".capeland");
     }
 
-    public static void EnsureLinuxDesktopIntegration()
+    public void EnsureLinuxDesktopIntegration()
     {
         if (!OperatingSystem.IsLinux()) return;
 
@@ -78,7 +78,7 @@ public static class GamePathService
         }
     }
 
-    public static void OpenFolder(string path)
+    public void OpenFolder(string path)
     {
         try
         {

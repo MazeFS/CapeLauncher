@@ -49,13 +49,13 @@ public sealed record ModrinthVersionInfo(
     List<ModrinthDependency> Dependencies
 );
 
-public sealed class ModrinthService
+public sealed class ModrinthService : IModrinthService
 {
     private const string ApiBase = "https://api.modrinth.com/v2";
     private readonly HttpClient _httpClient;
-    private readonly ModManagerService _modManager;
+    private readonly IModManagerService _modManager;
 
-    public ModrinthService(ModManagerService? modManager = null)
+    public ModrinthService(IModManagerService? modManager = null)
     {
         _modManager = modManager ?? new ModManagerService();
 
