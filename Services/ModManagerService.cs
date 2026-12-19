@@ -98,9 +98,10 @@ public sealed class ModManagerService : IModManagerService
                     await Task.Delay(2000, cancellationToken);
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 response?.Dispose();
+                Log.Catch(ex, "GetWithRetryAsync:Unexpected");
                 throw;
             }
         }
@@ -143,9 +144,10 @@ public sealed class ModManagerService : IModManagerService
             await DownloadResponseToFileAsync(response, tempPath, progress, cancellationToken);
             File.Move(tempPath, destinationPath, overwrite: true);
         }
-        catch
+        catch (Exception ex)
         {
             TryDeleteFile(tempPath);
+            Log.Catch(ex, "DownloadFileAsync");
             throw;
         }
     }
@@ -254,8 +256,9 @@ public sealed class ModManagerService : IModManagerService
                 File.SetUnixFileMode(filePath, mode | required);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "EnsureUnixExecutable");
         }
     }
 
@@ -282,8 +285,9 @@ public sealed class ModManagerService : IModManagerService
 
             RemoveMacQuarantine(runtimeDirectory);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "EnsureRuntimeUnixPermissions");
         }
     }
 
@@ -304,8 +308,9 @@ public sealed class ModManagerService : IModManagerService
             });
             proc?.WaitForExit(5000);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "RemoveMacQuarantine");
         }
     }
 
@@ -518,8 +523,9 @@ public sealed class ModManagerService : IModManagerService
                 fileInfo.Delete();
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "DeleteExistingPathOrSymlink");
         }
     }
 

@@ -102,8 +102,9 @@ public sealed class VersionManifestService : IVersionManifestService
                         return FilterVersions(parsed, releasesOnly);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Log.Catch(ex, "GetMinecraftVersionsAsync:DiskCache");
                 }
             }
         }
@@ -262,8 +263,9 @@ public sealed class VersionManifestService : IVersionManifestService
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "FetchNeoForgeVersionsAsync:Primary");
         }
 
         if (result.Count > 0)
@@ -297,8 +299,9 @@ public sealed class VersionManifestService : IVersionManifestService
                 return list;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "FetchNeoForgeVersionsAsync:Fallback");
         }
 
         return result;
@@ -354,8 +357,9 @@ public sealed class VersionManifestService : IVersionManifestService
                 return result;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "FetchForgeVersionsAsync:Primary");
         }
 
         try
@@ -668,8 +672,9 @@ public sealed class VersionManifestService : IVersionManifestService
             if (doc.RootElement.TryGetProperty("mainClass", out var prop) && prop.ValueKind == JsonValueKind.String)
                 return prop.GetString()?.Trim();
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "TryReadMainClass");
         }
         return null;
     }
@@ -700,8 +705,9 @@ public sealed class VersionManifestService : IVersionManifestService
                     {
                         throw;
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        Log.Catch(ex, "DownloadLibrariesBatchAsync:Download");
                     }
                 }
 
@@ -1003,8 +1009,9 @@ public sealed class VersionManifestService : IVersionManifestService
             byte[] hash = SHA1.HashData(fs);
             return string.Equals(Convert.ToHexString(hash), expectedHex, StringComparison.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "VerifySha1");
             return false;
         }
     }

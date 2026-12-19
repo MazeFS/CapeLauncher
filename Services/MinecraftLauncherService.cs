@@ -392,8 +392,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "ExtractJsonArguments:ParseJson");
             }
         }
 
@@ -524,8 +525,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "TryReadAnyMainClass");
         }
 
         return null;
@@ -650,8 +652,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     ? inh.GetString()
                     : null;
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "LoadVersionJsonChain:ParseInheritsFrom");
                 currentId = null;
             }
         }
@@ -952,8 +955,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             using var reader = new StreamReader(fs, Encoding.UTF8);
             return reader.ReadToEnd();
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "ReadSharedLogTail");
             return string.Empty;
         }
     }
@@ -967,8 +971,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 File.WriteAllText(crashLogPath, content, new UTF8Encoding(false));
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "SaveCrashLog");
         }
     }
 
@@ -1014,8 +1019,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 {
                     throw;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Log.Catch(ex, "EnsurePlatformLibrariesAsync:DownloadFile");
                 }
             }
 
@@ -1103,8 +1109,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "CollectLibrariesFromVersionChain");
             }
         }
     }
@@ -1289,8 +1296,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     ModManagerService.EnsureUnixExecutable(outPath);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "ExtractNativesFromJars");
             }
         }
 
@@ -1382,8 +1390,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     if (!string.IsNullOrWhiteSpace(id)) return id;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "ResolveAssetIndex:ParseJson");
             }
         }
 
@@ -1400,8 +1409,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "ResolveAssetIndex:Fallback");
         }
 
         return vanillaVersionId;
@@ -1417,8 +1427,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 Directory.Delete(fabricCache, true);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "CleanUpOldFabricCache");
         }
     }
 
@@ -1735,8 +1746,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "GetJavaMajorFromReleaseFile");
         }
 
         return 0;
@@ -1752,8 +1764,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             if (totalMb <= 8192) return 3072;
             return 4096;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "CalculateSafeRamMb");
             return 3072;
         }
     }

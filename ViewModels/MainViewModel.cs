@@ -926,7 +926,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && IsLauncherUpdateAvailable)
             {
-                await PerformLauncherUpdateAsync();
+                await PerformLauncherUpdateAsync(_shutdownCts.Token);
                 return;
             }
 
@@ -937,7 +937,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             if (instance.IsOfficialServer)
             {
-                await PrepareOfficialServerInstanceAsync(instance);
+                await PrepareOfficialServerInstanceAsync(instance, _shutdownCts.Token);
                 versionIdToLaunch = $"{_officialMcVersion}-fabric";
                 vanillaVersionId = _officialMcVersion;
             }
@@ -949,7 +949,7 @@ public sealed partial class MainViewModel : ViewModelBase
                     StatusText = p.Status;
                 });
 
-                InstalledVersionInfo installed = await EnsureInstanceCoreInstalledAsync(instance, installProgress);
+                InstalledVersionInfo installed = await EnsureInstanceCoreInstalledAsync(instance, installProgress, _shutdownCts.Token);
                 versionIdToLaunch = installed.VersionId;
                 vanillaVersionId = installed.VanillaVersionId;
                 mainClassToUse = installed.MainClass;
@@ -962,7 +962,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
             await InstanceService.SyncManagedModsAsync(instance, _managedMods, ModrinthService, syncProgress);
 
-            await EnsureJavaRuntimeAsync(requiredJava);
+            await EnsureJavaRuntimeAsync(requiredJava, _shutdownCts.Token);
 
             SaveSettings();
             StatusText = $"Запуск {instance.Name}...";
@@ -993,7 +993,8 @@ public sealed partial class MainViewModel : ViewModelBase
                         ProgressValue = 92 + (percent * 0.08);
                     });
                 },
-                proc => startedProcess = proc);
+                proc => startedProcess = proc,
+                _shutdownCts.Token);
 
             StatusText = $"{instance.Name} запущен. Приятной игры!";
 
@@ -1075,9 +1076,10 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public async Task<InstalledVersionInfo> EnsureInstanceCoreInstalledAsync(
         InstanceConfig instance,
-        IProgress<(double Percent, string Status)>? progress = null)
+        IProgress<(double Percent, string Status)>? progress = null,
+        CancellationToken cancellationToken = default)
     {
-        var versions = await VersionManifestService.GetMinecraftVersionsAsync(releasesOnly: false);
+        var versions = await VersionManifestService.GetMinecraftVersionsAsync(releasesOnly: false, cancellationToken: cancellationToken);
         McVersionEntry? targetEntry = versions.FirstOrDefault(v =>
             string.Equals(v.Id, instance.MinecraftVersion, StringComparison.OrdinalIgnoreCase));
 
@@ -1089,7 +1091,8 @@ public sealed partial class MainViewModel : ViewModelBase
             instance.LoaderType,
             instance.LoaderVersion,
             EnsureJavaAndGetExeAsync,
-            progress);
+            progress,
+            cancellationToken);
     }
 
     private async Task<string> EnsureJavaAndGetExeAsync(
@@ -1097,7 +1100,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IProgress<(double Percent, string Status)>? progress,
         CancellationToken ct)
     {
-        await EnsureJavaRuntimeAsync(requiredMajor);
+        await EnsureJavaRuntimeAsync(requiredMajor, ct);
         string runtimeDir = Path.Combine(InstanceService.SharedPath, "runtime", $"jre-{requiredMajor}");
         string exeName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "java.exe" : "java";
         string? exe = Directory.Exists(runtimeDir)
@@ -1106,7 +1109,7 @@ public sealed partial class MainViewModel : ViewModelBase
         return exe ?? exeName;
     }
 
-    private async Task PrepareOfficialServerInstanceAsync(InstanceConfig official)
+    private async Task PrepareOfficialServerInstanceAsync(InstanceConfig official, CancellationToken cancellationToken)
     {
         string sharedPath = InstanceService.SharedPath;
         string instanceDir = InstanceService.GetInstanceDirectory(official.Id);
@@ -1130,7 +1133,7 @@ public sealed partial class MainViewModel : ViewModelBase
                 StatusText = $"Ядро: {p.Status}";
             });
 
-            await ModManagerService.DownloadAndExtractPackAsync(_coreUrls, sharedPath, coreProgress);
+            await ModManagerService.DownloadAndExtractPackAsync(_coreUrls, sharedPath, coreProgress, cancellationToken);
             UnwrapNestedCoreFolders(sharedPath);
 
             if (!HasOfficialCoreOnDisk())
@@ -1154,7 +1157,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             await InstallModArchiveWithManifestAsync(
                 _modpackUrls, modsFolder, Path.Combine(instanceDir, "required_mods_list.txt"),
-                Path.Combine(instanceDir, "_temp_required"), wipeAllModsIfNoManifest: IsModpackUpdateAvailable, reqProgress);
+                Path.Combine(instanceDir, "_temp_required"), wipeAllModsIfNoManifest: IsModpackUpdateAvailable, reqProgress, _shutdownCts.Token);
 
             CurrentModpackVersion = LatestModpackVersion;
             IsModpackUpdateAvailable = false;
@@ -1172,7 +1175,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             await InstallModArchiveWithManifestAsync(
                 _visualUrls, modsFolder, visualListPath, Path.Combine(instanceDir, "_temp_visual"),
-                wipeAllModsIfNoManifest: false, progress);
+                wipeAllModsIfNoManifest: false, progress, _shutdownCts.Token);
 
             CurrentVisualVersion = LatestVisualVersion;
             IsVisualUpdateAvailable = false;
@@ -1189,7 +1192,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             if (IsEmotesUpdateAvailable) SafeDeleteDirectory(emotesFolder);
-            await ModManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress, cancellationToken);
 
             CurrentEmotesVersion = LatestEmotesVersion;
             IsEmotesUpdateAvailable = false;
@@ -1206,7 +1209,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             if (IsShadersUpdateAvailable) SafeDeleteDirectory(shadersFolder);
-            await ModManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress, cancellationToken);
             FlattenArchivesSafely(shadersFolder, "*.zip");
 
             CurrentShadersVersion = LatestShadersVersion;
@@ -1224,7 +1227,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             if (IsResourcesUpdateAvailable) SafeDeleteDirectory(resourcePacksFolder);
-            await ModManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress, cancellationToken);
             FlattenArchivesSafely(resourcePacksFolder, "*.zip");
             EnableAllResourcePacks(instanceDir);
 
@@ -1234,7 +1237,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task EnsureJavaRuntimeAsync(int requiredMajor)
+    private async Task EnsureJavaRuntimeAsync(int requiredMajor, CancellationToken cancellationToken)
     {
         if (LauncherService.HasRequiredJava(requiredMajor)) return;
 
@@ -1251,7 +1254,7 @@ public sealed partial class MainViewModel : ViewModelBase
         });
 
         string javaUrl = $"https://api.adoptium.net/v3/binary/latest/{requiredMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
-        await ModManagerService.DownloadAndExtractPackAsync(javaUrl, runtimeDir, javaProgress);
+        await ModManagerService.DownloadAndExtractPackAsync(javaUrl, runtimeDir, javaProgress, cancellationToken);
         ModManagerService.EnsureRuntimeUnixPermissions(runtimeDir);
     }
 
@@ -1277,13 +1280,14 @@ public sealed partial class MainViewModel : ViewModelBase
     private async Task InstallModArchiveWithManifestAsync(
         string[] urls, string modsFolder, string manifestFilePath,
         string tempDir, bool wipeAllModsIfNoManifest,
-        IProgress<(double Percent, string Status)> progress)
+        IProgress<(double Percent, string Status)> progress,
+        CancellationToken cancellationToken)
     {
         SafeDeleteDirectory(tempDir);
 
         try
         {
-            await ModManagerService.DownloadAndExtractPackAsync(urls, tempDir, progress);
+            await ModManagerService.DownloadAndExtractPackAsync(urls, tempDir, progress, cancellationToken);
             string[] newJars = Directory.Exists(tempDir)
                 ? Directory.GetFiles(tempDir, "*.jar", SearchOption.AllDirectories)
                 : Array.Empty<string>();
@@ -1348,7 +1352,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task PerformLauncherUpdateAsync()
+    private async Task PerformLauncherUpdateAsync(CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_launcherDownloadUrl))
         {
@@ -1365,7 +1369,7 @@ public sealed partial class MainViewModel : ViewModelBase
         string newExePath = Path.Combine(GamePath, "CapeLandLauncher_new.exe");
         if (File.Exists(newExePath)) File.Delete(newExePath);
 
-        await ModManagerService.DownloadDirectFileAsync(_launcherDownloadUrl, GamePath, "CapeLandLauncher_new.exe", updateProgress);
+        await ModManagerService.DownloadDirectFileAsync(_launcherDownloadUrl, GamePath, "CapeLandLauncher_new.exe", updateProgress, cancellationToken);
         ApplyWindowsLauncherUpdate(newExePath);
     }
 
