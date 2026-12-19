@@ -43,6 +43,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private bool _isManifestLoaded;
     private Task? _manifestLoadTask;
     private string? _cachedNewsMarkdown;
+    private readonly CancellationTokenSource _shutdownCts = new();
 
     private const string BaseReleaseUrl = "https://gitlab.com/MazeFS/capelauncher/-/raw/main";
     private string _discordInviteUrl = "https://discord.gg/capeland";
@@ -201,11 +202,10 @@ public sealed partial class MainViewModel : ViewModelBase
                          ?? official;
 
         _isInitializing = false;
-        _ = RestoreSessionAndStatusAsync();
-        _manifestLoadTask = Task.Run(CheckForUpdatesAndNewsAsync);
+        // Initialization moved to InitializeAsync() to avoid fire-and-forget in constructor
     }
 
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
         // Initialize current page to Home (now safe after constructor, avoids circular DI dependency)
         CurrentPageViewModel = HomePage;
@@ -217,7 +217,26 @@ public sealed partial class MainViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsHomeSkinActive));
         };
 
-        return Task.CompletedTask;
+        // Start background initialization tasks with proper cancellation support
+        _manifestLoadTask = CheckForUpdatesAndNewsAsync(_shutdownCts.Token);
+        _ = RestoreSessionAndStatusAsync(_shutdownCts.Token);
+
+        // Wait for manifest load to complete (or at least start)
+        if (_manifestLoadTask != null)
+        {
+            try
+            {
+                await _manifestLoadTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on shutdown
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "InitializeAsync:CheckForUpdatesAndNewsAsync");
+            }
+        }
     }
 
     private void InitSystemRamBounds()
@@ -336,7 +355,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     [RelayCommand]
     private void OpenSettingsModal() =>
-        ActiveModalViewModel = new SettingsViewModel(this, _serviceProvider.GetRequiredService<IGamePathService>());
+        ActiveModalViewModel = _serviceProvider.GetRequiredService<SettingsViewModel>();
 
     [RelayCommand]
     public void CloseActiveModal() => ActiveModalViewModel = null;
@@ -392,7 +411,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _cachedNewsMarkdown = cleanMd;
         return cleanMd;
     }
-    private async Task LoadNewsBannerAsync(string? imageUrl)
+    private async Task LoadNewsBannerAsync(string? imageUrl, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(imageUrl))
         {
@@ -408,7 +427,8 @@ public sealed partial class MainViewModel : ViewModelBase
 
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
             byte[] data = await _httpClient.GetByteArrayAsync(imageUrl, cts.Token);
             using var ms = new MemoryStream(data);
             var bmp = new Bitmap(ms);
@@ -421,14 +441,20 @@ public sealed partial class MainViewModel : ViewModelBase
                 old?.Dispose();
             });
         }
-        catch
+        catch (OperationCanceledException)
         {
+            // Expected on shutdown
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "LoadNewsBannerAsync");
         }
     }
 
-    private async Task RestoreSessionAndStatusAsync()
+    private async Task RestoreSessionAndStatusAsync(CancellationToken cancellationToken)
     {
-        _ = PollServerStatusLoopAsync();
+        // Start server polling with proper cancellation support
+        _ = PollServerStatusLoopAsync(cancellationToken);
 
         try
         {
@@ -447,27 +473,33 @@ public sealed partial class MainViewModel : ViewModelBase
                 await RefreshTexturesInBackgroundAsync(profile);
             }
         }
-        catch
+        catch (OperationCanceledException)
         {
+            await Dispatcher.UIThread.InvokeAsync(() => IsAuthChecking = false);
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "RestoreSessionAndStatusAsync");
             await Dispatcher.UIThread.InvokeAsync(() => IsAuthChecking = false);
         }
     }
 
-    private async Task PollServerStatusLoopAsync()
+    private async Task PollServerStatusLoopAsync(CancellationToken cancellationToken)
     {
-        await FetchServerStatusAsync();
+        await FetchServerStatusAsync(cancellationToken);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(25));
-        while (await timer.WaitForNextTickAsync())
+        while (await timer.WaitForNextTickAsync(cancellationToken))
         {
-            await FetchServerStatusAsync();
+            await FetchServerStatusAsync(cancellationToken);
         }
     }
 
-    private async Task FetchServerStatusAsync()
+    private async Task FetchServerStatusAsync(CancellationToken cancellationToken)
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(6));
             string json = await _httpClient.GetStringAsync("https://capeland.ru/api/server/status", cts.Token);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
@@ -511,8 +543,13 @@ public sealed partial class MainViewModel : ViewModelBase
                 foreach (var old in oldHeads) old.Dispose();
             });
         }
-        catch
+        catch (OperationCanceledException)
         {
+            // Expected on shutdown, don't update UI
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "FetchServerStatusAsync");
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 IsServerOnline = false;
@@ -590,7 +627,7 @@ public sealed partial class MainViewModel : ViewModelBase
         {
             var profile = await AuthService.LoginAsync(LoginInput, PasswordInput);
             ApplyAuthenticatedProfile(profile, loadCachedImmediately: false);
-            _ = RefreshTexturesInBackgroundAsync(profile);
+            await RefreshTexturesInBackgroundAsync(profile);
         }
         catch (Exception ex)
         {
@@ -642,11 +679,12 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task CheckForUpdatesAndNewsAsync()
+    private async Task CheckForUpdatesAndNewsAsync(CancellationToken cancellationToken)
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
             string url = $"{BaseReleaseUrl}/version.json?nocache={DateTime.UtcNow.Ticks}";
             string json = await _httpClient.GetStringAsync(url, cts.Token);
 
@@ -775,10 +813,15 @@ public sealed partial class MainViewModel : ViewModelBase
                 ProfilesPage.ReloadProfiles();
             });
 
-            _ = LoadNewsBannerAsync(rawNewsImage);
+            await LoadNewsBannerAsync(rawNewsImage, cancellationToken);
         }
-        catch
+        catch (OperationCanceledException)
         {
+            // Expected on shutdown
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "CheckForUpdatesAndNewsAsync");
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (ServerNews == "Загрузка новостей...")
@@ -878,7 +921,7 @@ public sealed partial class MainViewModel : ViewModelBase
             if (!_isManifestLoaded)
             {
                 StatusText = "Получение манифеста обновлений...";
-                await CheckForUpdatesAndNewsAsync();
+                await CheckForUpdatesAndNewsAsync(_shutdownCts.Token);
             }
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && IsLauncherUpdateAvailable)
@@ -956,7 +999,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             if (startedProcess != null)
             {
-                _ = TrackGameSessionAsync(instance, startedProcess);
+                _ = TrackGameSessionAsync(instance, startedProcess, _shutdownCts.Token);
             }
         }
         catch (OperationCanceledException)
@@ -975,7 +1018,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task TrackGameSessionAsync(InstanceConfig instance, Process gameProcess)
+    private async Task TrackGameSessionAsync(InstanceConfig instance, Process gameProcess, CancellationToken cancellationToken)
     {
         var sessionTimer = Stopwatch.StartNew();
         bool isHidden = false;
@@ -995,10 +1038,15 @@ public sealed partial class MainViewModel : ViewModelBase
 
         try
         {
-            await gameProcess.WaitForExitAsync();
+            await gameProcess.WaitForExitAsync(cancellationToken);
         }
-        catch
+        catch (OperationCanceledException)
         {
+            // Shutdown requested, stop tracking
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "TrackGameSessionAsync:WaitForExitAsync");
         }
         finally
         {
@@ -1616,5 +1664,12 @@ del ""%~f0""
             try { if (!Directory.EnumerateFileSystemEntries(subDir).Any()) Directory.Delete(subDir, false); }
             catch (Exception ex) { Log.Catch(ex, "FlattenArchivesSafely:DeleteSubDir"); }
         }
+    }
+
+    public new void Dispose()
+    {
+        _shutdownCts.Cancel();
+        _shutdownCts.Dispose();
+        base.Dispose();
     }
 }
