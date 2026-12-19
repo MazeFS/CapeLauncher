@@ -25,6 +25,10 @@ public partial class App : Application
             var gamePathService = Program.Services.GetRequiredService<IGamePathService>();
             gamePathService.EnsureLinuxDesktopIntegration();
 
+            // Apply the persisted theme before the main window is created
+            var themeService = Program.Services.GetRequiredService<IThemeService>();
+            themeService.Initialize();
+
             var mainWin = new MainWindow();
             desktop.MainWindow = mainWin;
             mainWin.Show();

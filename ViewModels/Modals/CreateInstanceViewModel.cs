@@ -30,8 +30,9 @@ public sealed partial class SavedIconOptionViewModel : ObservableObject
             using var fs = File.OpenRead(fullPath);
             Preview = new Bitmap(fs);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "SavedIconOption:LoadPreview");
         }
     }
 
@@ -197,8 +198,9 @@ public sealed partial class CreateInstanceViewModel : ViewModelBase
                 ApplyVersionFilter();
             });
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "CreateInstanceViewModel:LoadVersions");
             await Dispatcher.UIThread.InvokeAsync(() =>
                 ErrorText = "Не удалось загрузить список версий Minecraft.");
         }
@@ -255,8 +257,9 @@ public sealed partial class CreateInstanceViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "CreateInstanceViewModel:LoadLoaders");
             if (!ct.IsCancellationRequested)
             {
                 await Dispatcher.UIThread.InvokeAsync(() =>
@@ -311,8 +314,9 @@ public sealed partial class CreateInstanceViewModel : ViewModelBase
             HasCustomIcon = true;
             ErrorText = string.Empty;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "CreateInstanceViewModel:SetCustomIcon");
             ErrorText = "Выбранный файл не является корректным изображением.";
         }
     }

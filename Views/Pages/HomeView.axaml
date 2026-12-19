@@ -138,12 +138,12 @@
 
 							<StackPanel Spacing="3">
 								<TextBlock Text="{Binding Main.NewsTitle}"
-								           Foreground="#FFFFFF"
+								           Foreground="{DynamicResource TextPrimaryBrush}"
 								           FontSize="13"
 								           FontWeight="Bold"
 								           TextTrimming="CharacterEllipsis"/>
 								<TextBlock Text="{Binding Main.NewsSummary}"
-								           Foreground="#8E95A5"
+								           Foreground="{DynamicResource TextMutedBrush}"
 								           FontSize="11.5"
 								           MaxLines="2"
 								           TextTrimming="CharacterEllipsis"
@@ -162,16 +162,16 @@
 					        ToolTip.Tip="Настроить текущую сборку">
 						<Grid ColumnDefinitions="*, Auto">
 							<StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
-								<TextBlock Text="Текущая сборка:" Foreground="#71717A" FontSize="10.5" FontWeight="SemiBold"/>
-								<TextBlock Text="{Binding ActiveInstanceName}" Foreground="#FFFFFF" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-								<TextBlock Text="{Binding ActiveInstanceSubtitle}" Foreground="#A1A1AA" FontSize="11.5"/>
+								<TextBlock Text="Текущая сборка:" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+								<TextBlock Text="{Binding ActiveInstanceName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+								<TextBlock Text="{Binding ActiveInstanceSubtitle}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5"/>
 							</StackPanel>
 
 							<Border Grid.Column="1"
 							        Width="50" Height="50"
 							        CornerRadius="12"
-							        Background="#101219"
-							        BorderBrush="#25FFFFFF"
+							        Background="{DynamicResource BgInputBrush}"
+							        BorderBrush="{DynamicResource AccentHeaderBorderBrush}"
 							        BorderThickness="1"
 							        ClipToBounds="True"
 							        VerticalAlignment="Center">
@@ -183,9 +183,9 @@
 
 				<Grid Grid.Column="1" RowDefinitions="Auto, *">
 					<StackPanel Grid.Row="0" Classes="hero-nickname" HorizontalAlignment="Center" Spacing="4" Margin="0,4,0,0">
-						<TextBlock Text="{Binding Main.PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="21" HorizontalAlignment="Center"/>
-						<Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,2" HorizontalAlignment="Center">
-							<TextBlock Text="{Binding Main.PlayerRank}" Foreground="#A1A1AA" FontSize="11" FontWeight="SemiBold"/>
+						<TextBlock Text="{Binding Main.PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="21" HorizontalAlignment="Center"/>
+						<Border Background="{DynamicResource AccentHeaderBgBrush}" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,2" HorizontalAlignment="Center">
+							<TextBlock Text="{Binding Main.PlayerRank}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold"/>
 						</Border>
 					</StackPanel>
 
@@ -206,36 +206,36 @@
 					            HorizontalAlignment="Right"
 					            VerticalAlignment="Bottom"
 					            Margin="0,0,4,10">
-						<TextBlock Text="{Binding StatPlayTimeText, StringFormat='Наиграно: {0}'}" Foreground="#71717A" FontSize="12" TextAlignment="Right"/>
-						<TextBlock Text="{Binding StatMobsKilledText, StringFormat='Убито мобов: {0}'}" Foreground="#71717A" FontSize="12" TextAlignment="Right"/>
-						<TextBlock Text="{Binding StatBlocksPlacedText, StringFormat='Поставлено блоков: {0}'}" Foreground="#71717A" FontSize="12" TextAlignment="Right"/>
-						<TextBlock Text="{Binding StatBlocksBrokenText, StringFormat='Сломано блоков: {0}'}" Foreground="#71717A" FontSize="12" TextAlignment="Right"/>
+						<TextBlock Text="{Binding StatPlayTimeText, StringFormat='Наиграно: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
+						<TextBlock Text="{Binding StatMobsKilledText, StringFormat='Убито мобов: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
+						<TextBlock Text="{Binding StatBlocksPlacedText, StringFormat='Поставлено блоков: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
+						<TextBlock Text="{Binding StatBlocksBrokenText, StringFormat='Сломано блоков: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
 					</StackPanel>
 				</Grid>
 			</Grid>
 
-			<Rectangle Grid.Row="1" Classes="divider-fade" Height="1" Fill="#1C1F2A" Margin="0,0,0,12"/>
+			<Rectangle Grid.Row="1" Classes="divider-fade" Height="1" Fill="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
 
 			<Grid Grid.Row="2" Classes="footer-fade" RowDefinitions="Auto, Auto">
 				<StackPanel Grid.Row="0" HorizontalAlignment="Center" Spacing="5" Margin="0,0,0,10">
 					<TextBlock Text="{Binding Main.StatusText}" Foreground="{Binding Main.StatusTextColor}" FontSize="12" HorizontalAlignment="Center" TextWrapping="Wrap"/>
-					<ProgressBar Value="{Binding Main.ProgressValue}" Maximum="100" Height="4" Width="320" CornerRadius="2" Background="#15FFFFFF" Foreground="#FFFFFF" IsVisible="{Binding Main.IsBusy}"/>
+					<ProgressBar Value="{Binding Main.ProgressValue}" Maximum="100" Height="4" Width="320" CornerRadius="2" Background="{DynamicResource ProgressBgBrush}" Foreground="{DynamicResource ProgressFgBrush}" IsVisible="{Binding Main.IsBusy}"/>
 				</StackPanel>
 
 				<Button Grid.Row="1" Command="{Binding PlayCommand}" IsEnabled="{Binding !Main.IsBusy}" Classes="stepped-play-btn">
 					<StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-						<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="14" Height="14" Foreground="#FFFFFF"/>
-						<TextBlock Text="{Binding PlayButtonText}" FontFamily="{StaticResource MinecraftFont}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+						<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="14" Height="14" Foreground="{DynamicResource TextOnAccentBrush}"/>
+						<TextBlock Text="{Binding PlayButtonText}" FontFamily="{StaticResource MinecraftFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}" VerticalAlignment="Center"/>
 					</StackPanel>
 				</Button>
 			</Grid>
 		</Grid>
 
 		<Panel IsVisible="{Binding IsTutorialOpen}" ZIndex="30">
-			<Border Background="#B4050609" CornerRadius="16"/>
+			<Border Background="{DynamicResource OverlayBackdropBrush}" CornerRadius="16"/>
 			<Border Classes="modal-card"
-			        Background="#F60E1017"
-			        BorderBrush="#2C3142"
+			        Background="{DynamicResource BgModalBrush}"
+			        BorderBrush="{DynamicResource BorderDefaultBrush}"
 			        BorderThickness="1"
 			        CornerRadius="20"
 			        Width="440"
@@ -244,21 +244,21 @@
 			        VerticalAlignment="Center">
 				<StackPanel Spacing="14">
 					<Grid ColumnDefinitions="*, Auto">
-						<TextBlock Grid.Column="0" Text="ОБУЧЕНИЕ" FontFamily="{StaticResource MinecraftFont}" FontSize="14" Foreground="#A1A1AA" VerticalAlignment="Center"/>
-						<Border Grid.Column="1" Background="#18FFFFFF" CornerRadius="8" Padding="10,3">
-							<TextBlock Text="{Binding TutorialStepBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+						<TextBlock Grid.Column="0" Text="ОБУЧЕНИЕ" FontFamily="{StaticResource MinecraftFont}" FontSize="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+						<Border Grid.Column="1" Background="{DynamicResource AccentHeaderBgHoverBrush}" CornerRadius="8" Padding="10,3">
+							<TextBlock Text="{Binding TutorialStepBadge}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
 						</Border>
 					</Grid>
 
-					<TextBlock Text="{Binding TutorialTitle}" FontFamily="{StaticResource MinecraftFont}" FontSize="19" Foreground="#FFFFFF" TextWrapping="Wrap"/>
-					<TextBlock Text="{Binding TutorialDescription}" Foreground="#D4D4D8" FontSize="13" LineHeight="20" TextWrapping="Wrap"/>
+					<TextBlock Text="{Binding TutorialTitle}" FontFamily="{StaticResource MinecraftFont}" FontSize="19" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+					<TextBlock Text="{Binding TutorialDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" LineHeight="20" TextWrapping="Wrap"/>
 
 					<Grid ColumnDefinitions="Auto, *, Auto" Margin="0,6,0,0">
 						<Button Grid.Column="0" Command="{Binding SkipTutorialCommand}" Classes="pill-action-btn" Padding="14,9">
-							<TextBlock Text="Пропустить" FontSize="12" Foreground="#A1A1AA"/>
+							<TextBlock Text="Пропустить" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
 						</Button>
-						<Button Grid.Column="2" Command="{Binding NextTutorialStepCommand}" Classes="pill-action-btn" Background="#FFFFFF" BorderBrush="#FFFFFF" Padding="20,9">
-							<TextBlock Text="{Binding TutorialNextButtonText}" FontSize="12.5" FontWeight="Bold" Foreground="#090A0E"/>
+						<Button Grid.Column="2" Command="{Binding NextTutorialStepCommand}" Classes="pill-action-btn" Background="{DynamicResource BtnIconSaveBgBrush}" BorderBrush="{DynamicResource BtnIconSaveBgBrush}" Padding="20,9">
+							<TextBlock Text="{Binding TutorialNextButtonText}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
 						</Button>
 					</Grid>
 				</StackPanel>

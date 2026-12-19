@@ -27,16 +27,16 @@
 			</Setter>
 		</Style>
 		<Style Selector="Button.wardrobe-cat-btn:pointerover">
-			<Setter Property="Background" Value="#18FFFFFF"/>
+			<Setter Property="Background" Value="{DynamicResource AccentHeaderBgHoverBrush}"/>
 		</Style>
 		<Style Selector="Button.wardrobe-cat-btn.active">
-			<Setter Property="Background" Value="#FFFFFF"/>
+			<Setter Property="Background" Value="{DynamicResource AccentPrimaryStart}"/>
 		</Style>
 
 		<Style Selector="Border.wardrobe-item-card">
-			<Setter Property="Background" Value="#12141E"/>
+			<Setter Property="Background" Value="{DynamicResource BgCardBrush}"/>
 			<Setter Property="CornerRadius" Value="12"/>
-			<Setter Property="BorderBrush" Value="#202433"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
 			<Setter Property="BorderThickness" Value="1.5"/>
 			<Setter Property="Cursor" Value="Hand"/>
 			<Setter Property="Transitions">
@@ -47,19 +47,19 @@
 			</Setter>
 		</Style>
 		<Style Selector="Border.wardrobe-item-card:pointerover">
-			<Setter Property="BorderBrush" Value="#424964"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
 		</Style>
 		<Style Selector="Border.wardrobe-item-card.selected">
-			<Setter Property="BorderBrush" Value="#FFFFFF"/>
-			<Setter Property="Background" Value="#191C2B"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderCheckboxCheckedBrush}"/>
+			<Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}"/>
 		</Style>
 	</UserControl.Styles>
 
 	<Grid ColumnDefinitions="Auto, 1.18*, 0.92*" Margin="0,4,0,0">
 
 		<Border Grid.Column="0"
-		        Background="#0DFFFFFF"
-		        BorderBrush="#1AFFFFFF"
+		        Background="{DynamicResource AccentHeaderBgBrush}"
+		        BorderBrush="{DynamicResource AccentHeaderBorderBrush}"
 		        BorderThickness="1"
 		        CornerRadius="16"
 		        Padding="6"
@@ -71,8 +71,8 @@
 				        Classes.active="{Binding IsSkinsSelected}"
 				        ToolTip.Tip="Скины">
 					<Panel>
-						<PathIcon IsVisible="{Binding !IsSkinsSelected}" Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="19" Height="19" Foreground="#A1A1AA"/>
-						<PathIcon IsVisible="{Binding IsSkinsSelected}" Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="19" Height="19" Foreground="#090A0E"/>
+						<PathIcon IsVisible="{Binding !IsSkinsSelected}" Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="19" Height="19" Foreground="{DynamicResource TextSecondaryBrush}"/>
+						<PathIcon IsVisible="{Binding IsSkinsSelected}" Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="19" Height="19" Foreground="{DynamicResource TextOnAccentBrush}"/>
 					</Panel>
 				</Button>
 
@@ -81,8 +81,8 @@
 				        Classes.active="{Binding IsCapesSelected}"
 				        ToolTip.Tip="Плащи">
 					<Panel>
-						<PathIcon IsVisible="{Binding !IsCapesSelected}" Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="18" Height="18" Foreground="#A1A1AA"/>
-						<PathIcon IsVisible="{Binding IsCapesSelected}" Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="18" Height="18" Foreground="#090A0E"/>
+						<PathIcon IsVisible="{Binding !IsCapesSelected}" Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="18" Height="18" Foreground="{DynamicResource TextSecondaryBrush}"/>
+						<PathIcon IsVisible="{Binding IsCapesSelected}" Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="18" Height="18" Foreground="{DynamicResource TextOnAccentBrush}"/>
 					</Panel>
 				</Button>
 
@@ -91,8 +91,8 @@
 				        Classes.active="{Binding IsAccessoriesSelected}"
 				        ToolTip.Tip="Аксессуары">
 					<Panel>
-						<PathIcon IsVisible="{Binding !IsAccessoriesSelected}" Data="M5,16L3,5L8.5,10L12,4L15.5,10L21,5L19,16H5M19,19A1,1 0 0,1 18,20H6A1,1 0 0,1 5,19V18H19V19Z" Width="19" Height="19" Foreground="#A1A1AA"/>
-						<PathIcon IsVisible="{Binding IsAccessoriesSelected}" Data="M5,16L3,5L8.5,10L12,4L15.5,10L21,5L19,16H5M19,19A1,1 0 0,1 18,20H6A1,1 0 0,1 5,19V18H19V19Z" Width="19" Height="19" Foreground="#090A0E"/>
+						<PathIcon IsVisible="{Binding !IsAccessoriesSelected}" Data="M5,16L3,5L8.5,10L12,4L15.5,10L21,5L19,16H5M19,19A1,1 0 0,1 18,20H6A1,1 0 0,1 5,19V18H19V19Z" Width="19" Height="19" Foreground="{DynamicResource TextSecondaryBrush}"/>
+						<PathIcon IsVisible="{Binding IsAccessoriesSelected}" Data="M5,16L3,5L8.5,10L12,4L15.5,10L21,5L19,16H5M19,19A1,1 0 0,1 18,20H6A1,1 0 0,1 5,19V18H19V19Z" Width="19" Height="19" Foreground="{DynamicResource TextOnAccentBrush}"/>
 					</Panel>
 				</Button>
 			</StackPanel>
@@ -102,14 +102,14 @@
 			<Grid RowDefinitions="Auto, Auto, Auto, *, Auto">
 
 				<Grid Grid.Row="0" ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,12">
-					<TextBlock Grid.Column="0" Text="{Binding CategoryTitle}" FontFamily="{StaticResource MinecraftFont}" FontSize="17" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+					<TextBlock Grid.Column="0" Text="{Binding CategoryTitle}" FontFamily="{StaticResource MinecraftFont}" FontSize="17" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
 
 					<Button Grid.Column="1" Command="{Binding LoadCategoryCommand}" Classes="header-icon-btn" Width="32" Height="32" Margin="0,0,6,0" ToolTip.Tip="Обновить каталог">
-						<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" Width="14" Height="14" Foreground="#D4D4D8"/>
+						<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
 					</Button>
 
 					<Button Grid.Column="2" Command="{Binding OpenSiteCatalogCommand}" Classes="header-icon-btn" Width="32" Height="32" ToolTip.Tip="Открыть на сайте">
-						<PathIcon Data="M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z" Width="13" Height="13" Foreground="#D4D4D8"/>
+						<PathIcon Data="M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}"/>
 					</Button>
 				</Grid>
 
@@ -126,8 +126,8 @@
 				<ProgressBar Grid.Row="2"
 				             IsIndeterminate="True"
 				             Height="3"
-				             Foreground="#FFFFFF"
-				             Background="#20FFFFFF"
+				             Foreground="{DynamicResource ProgressFgBrush}"
+				             Background="{DynamicResource ProgressBgBrush}"
 				             IsVisible="{Binding IsLoading}"
 				             Margin="0,0,0,10"/>
 
@@ -138,7 +138,7 @@
 					            Spacing="12"
 					            MaxWidth="320">
 						<TextBlock Text="{Binding EmptyStateMessage}"
-						           Foreground="#A1A1AA"
+						           Foreground="{DynamicResource TextMutedBrush}"
 						           FontSize="12.5"
 						           TextWrapping="Wrap"
 						           TextAlignment="Center"/>
@@ -157,15 +157,15 @@
 									        Padding="10"
 									        Margin="0,0,0,8">
 										<Grid ColumnDefinitions="Auto, *, Auto">
-											<Border Grid.Column="0" Width="44" Height="44" CornerRadius="9" Background="#0A0C12" BorderBrush="#22FFFFFF" BorderThickness="1" ClipToBounds="True" Margin="0,0,12,0">
+											<Border Grid.Column="0" Width="44" Height="44" CornerRadius="9" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" ClipToBounds="True" Margin="0,0,12,0">
 												<Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="4"/>
 											</Border>
 
 											<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Margin="0,0,10,0">
-												<TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+												<TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 												<StackPanel Orientation="Horizontal" Spacing="8">
-													<TextBlock Text="{Binding Author}" Foreground="#71717A" FontSize="11"/>
-													<TextBlock Text="{Binding PriceBadgeText}" Foreground="#A1A1AA" FontSize="11" FontWeight="SemiBold"/>
+													<TextBlock Text="{Binding Author}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11"/>
+													<TextBlock Text="{Binding PriceBadgeText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold"/>
 												</StackPanel>
 											</StackPanel>
 
@@ -197,8 +197,8 @@
 			<Grid RowDefinitions="Auto, *, Auto">
 				<Grid Grid.Row="0" ColumnDefinitions="*, Auto">
 					<StackPanel Grid.Column="0" Spacing="2">
-						<TextBlock Text="{Binding Main.PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="#FFFFFF"/>
-						<TextBlock Text="3D-просмотр персонажа" FontSize="11" Foreground="#71717A"/>
+						<TextBlock Text="{Binding Main.PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
+						<TextBlock Text="3D-просмотр персонажа" FontSize="11" Foreground="{DynamicResource TextSubtleBrush}"/>
 					</StackPanel>
 
 					<Button Grid.Column="1"
@@ -222,7 +222,7 @@
 
 				<TextBlock Grid.Row="2"
 				           Text="Потяните мышью для вращения модели"
-				           Foreground="#52525B"
+				           Foreground="{DynamicResource TextSubtleBrush}"
 				           FontSize="11"
 				           HorizontalAlignment="Center"/>
 			</Grid>

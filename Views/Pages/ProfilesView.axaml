@@ -6,9 +6,9 @@
 
 	<UserControl.Styles>
 		<Style Selector="Border.tile-card">
-			<Setter Property="Background" Value="{StaticResource CardGradientBg}"/>
+			<Setter Property="Background" Value="{DynamicResource CardGradientBg}"/>
 			<Setter Property="CornerRadius" Value="16"/>
-			<Setter Property="BorderBrush" Value="#1E212E"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderCardBrush}"/>
 			<Setter Property="BorderThickness" Value="1.5"/>
 			<Setter Property="Cursor" Value="Hand"/>
 			<Setter Property="Transitions">
@@ -19,14 +19,14 @@
 			</Setter>
 		</Style>
 		<Style Selector="Border.tile-card:pointerover">
-			<Setter Property="BorderBrush" Value="#3A4056"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderCardHoverBrush}"/>
 		</Style>
 		<Style Selector="Border.tile-card.active">
-			<Setter Property="BorderBrush" Value="#FFFFFF"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderCheckboxCheckedBrush}"/>
 			<Setter Property="Background">
 				<LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-					<GradientStop Color="#1F2333" Offset="0.0"/>
-					<GradientStop Color="#11131C" Offset="1.0"/>
+					<GradientStop Color="{DynamicResource BgCardHover}" Offset="0.0"/>
+					<GradientStop Color="{DynamicResource BgCard}" Offset="1.0"/>
 				</LinearGradientBrush>
 			</Setter>
 		</Style>
@@ -51,7 +51,7 @@
 	<Grid RowDefinitions="Auto, *">
 
 		<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,4,0,16">
-			<TextBlock Grid.Column="0" Text="ПРОФИЛИ И СБОРКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="#E4E4E7" FontSize="17" VerticalAlignment="Center"/>
+			<TextBlock Grid.Column="0" Text="ПРОФИЛИ И СБОРКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="17" VerticalAlignment="Center"/>
 
 			<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
 				<Border Classes="search-drawer" Classes.open="{Binding IsSearchExpanded}">
@@ -68,32 +68,32 @@
 
 				<Button Command="{Binding ToggleSearchCommand}" Classes="header-icon-btn" Width="38" Height="38" ToolTip.Tip="Поиск сборок">
 					<PathIcon Data="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z"
-					          Width="16" Height="16" Foreground="#FFFFFF"/>
+					          Width="16" Height="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 
 				<Button Command="{Binding ToggleShowHiddenCommand}" Classes="header-icon-btn" Width="38" Height="38" ToolTip.Tip="Показать / скрыть скрытые сборки">
 					<Panel>
-						<PathIcon IsVisible="{Binding !ShowHidden}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="16" Height="16" Foreground="#A1A1AA"/>
-						<PathIcon IsVisible="{Binding ShowHidden}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="16" Height="16" Foreground="#FFFFFF"/>
+						<PathIcon IsVisible="{Binding !ShowHidden}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="16" Height="16" Foreground="{DynamicResource TextMutedBrush}"/>
+						<PathIcon IsVisible="{Binding ShowHidden}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="16" Height="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
 					</Panel>
 				</Button>
 
 				<Button Command="{Binding OpenCreateInstanceCommand}"
 				        Classes="header-icon-btn"
-				        Background="#FFFFFF"
-				        BorderBrush="#FFFFFF"
+				        Background="{DynamicResource BtnIconSaveBgBrush}"
+				        BorderBrush="{DynamicResource BtnIconSaveBgBrush}"
 				        Width="38"
 				        Height="38"
 				        ToolTip.Tip="Создать сборку">
-					<PathIcon Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" Width="16" Height="16" Foreground="#090A0E"/>
+					<PathIcon Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" Width="16" Height="16" Foreground="{DynamicResource TextOnAccentBrush}"/>
 				</Button>
 			</StackPanel>
 		</Grid>
 
 		<Panel Grid.Row="1">
 			<StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-				<TextBlock Text="Сборки не найдены" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="#A1A1AA" HorizontalAlignment="Center"/>
-				<TextBlock Text="Создайте новую сборку или измените параметры поиска." FontSize="12.5" Foreground="#71717A" HorizontalAlignment="Center"/>
+				<TextBlock Text="Сборки не найдены" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+				<TextBlock Text="Создайте новую сборку или измените параметры поиска." FontSize="12.5" Foreground="{DynamicResource TextSubtleBrush}" HorizontalAlignment="Center"/>
 			</StackPanel>
 
 			<ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsEmpty}">
@@ -104,7 +104,7 @@
 								<TextBlock Text="{Binding GroupName}"
 								           FontFamily="{StaticResource MinecraftFont}"
 								           FontSize="13"
-								           Foreground="#8E95A5"
+								           Foreground="{DynamicResource TextMutedBrush}"
 								           Margin="2,0,0,0"/>
 
 								<ItemsControl ItemsSource="{Binding Items}">
@@ -127,34 +127,34 @@
 														<Border Grid.Column="0"
 														        Width="52" Height="52"
 														        CornerRadius="12"
-														        Background="#101219"
-														        BorderBrush="#24FFFFFF"
+														        Background="{DynamicResource BgInputBrush}"
+														        BorderBrush="{DynamicResource AccentHeaderBorderBrush}"
 														        BorderThickness="1"
 														        ClipToBounds="True">
 															<Image Source="{Binding IconBitmap}" Stretch="UniformToFill" Margin="4"/>
 														</Border>
 
 														<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Top">
-															<Border Background="#14FFFFFF" CornerRadius="6" Padding="7,2">
-																<TextBlock Text="{Binding PlayTimeText}" Foreground="#D4D4D8" FontSize="10.5" FontWeight="SemiBold"/>
+															<Border Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="6" Padding="7,2">
+																<TextBlock Text="{Binding PlayTimeText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
 															</Border>
-															<Border Background="#FFFFFF" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsActive}">
-																<TextBlock Text="Активна" Foreground="#090A0E" FontSize="10.5" FontWeight="Bold"/>
+															<Border Background="{DynamicResource AccentPrimaryStart}" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsActive}">
+																<TextBlock Text="Активна" Foreground="{DynamicResource TextOnAccentBrush}" FontSize="10.5" FontWeight="Bold"/>
 															</Border>
-															<Border Background="#2A1F1F" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsHidden}">
-																<TextBlock Text="Скрыта" Foreground="#F87171" FontSize="10.5"/>
+															<Border Background="{DynamicResource BgCardPressedBrush}" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsHidden}">
+																<TextBlock Text="Скрыта" Foreground="{DynamicResource StatusDangerBrush}" FontSize="10.5"/>
 															</Border>
 														</StackPanel>
 													</Grid>
 
 													<StackPanel Grid.Row="1" Spacing="3" Margin="0,0,0,14">
 														<TextBlock Text="{Binding Name}"
-														           Foreground="#FFFFFF"
+														           Foreground="{DynamicResource TextPrimaryBrush}"
 														           FontSize="15.5"
 														           FontWeight="Bold"
 														           TextTrimming="CharacterEllipsis"/>
 														<TextBlock Text="{Binding Subtitle}"
-														           Foreground="#A1A1AA"
+														           Foreground="{DynamicResource TextMutedBrush}"
 														           FontSize="11.5"/>
 													</StackPanel>
 
@@ -167,7 +167,7 @@
 														        HorizontalAlignment="Stretch"
 														        HorizontalContentAlignment="Center">
 															<StackPanel Orientation="Horizontal" Spacing="6">
-																<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="11" Height="11" Foreground="#FFFFFF"/>
+																<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="11" Height="11" Foreground="{DynamicResource TextOnAccentBrush}"/>
 																<TextBlock Text="Играть" FontSize="12" FontWeight="SemiBold"/>
 															</StackPanel>
 														</Button>
@@ -178,7 +178,7 @@
 														        Padding="10,7"
 														        ToolTip.Tip="Управление и моды">
 															<PathIcon Data="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11.03L21.54,9.37C21.73,9.2 21.78,8.92 21.66,8.7L19.66,5.23C19.54,5 19.27,4.92 19.05,5L16.56,6C16.04,5.6 15.48,5.27 14.87,5L14.5,2.33C14.46,2.1 14.25,1.92 14,1.92H10C9.75,1.92 9.54,2.1 9.5,2.33L9.13,5C8.52,5.27 7.96,5.6 7.44,6L4.95,5C4.73,4.92 4.46,5 4.34,5.23L2.34,8.7C2.21,8.92 2.27,9.2 2.46,9.37L4.57,11.03C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.8 2.21,15.08 2.34,15.3L4.34,18.77C4.46,19 4.73,19.08 4.95,19L7.44,18C7.96,18.4 8.52,18.73 9.13,19L9.5,21.67C9.54,21.9 9.75,22.08 10,22.08H14C14.25,22.08 14.46,21.9 14.5,21.67L14.87,19C15.48,18.73 16.04,18.4 16.56,18L19.05,19C19.27,19.08 19.54,19 19.66,18.77L21.66,15.3C21.78,15.08 21.73,14.8 21.54,14.63L19.43,12.97Z"
-															          Width="14" Height="14" Foreground="#D4D4D8"/>
+															          Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
 														</Button>
 													</Grid>
 												</Grid>

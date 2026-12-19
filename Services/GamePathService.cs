@@ -73,8 +73,9 @@ public sealed class GamePathService : IGamePathService
             string desktopPath = Path.Combine(appsDir, "capeland-launcher.desktop");
             File.WriteAllText(desktopPath, desktopContent, new UTF8Encoding(false));
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "EnsureLinuxDesktopIntegration");
         }
     }
 
@@ -118,8 +119,9 @@ public sealed class GamePathService : IGamePathService
 
             using var process = Process.Start(startInfo);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "OpenFolder");
         }
     }
 }

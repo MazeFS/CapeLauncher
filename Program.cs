@@ -34,6 +34,7 @@ internal sealed class Program
     {
         // Singletons
         services.AddSingleton<IGamePathService, GamePathService>();
+        services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<IAuthService>(sp =>
         {
             var gamePath = sp.GetRequiredService<IGamePathService>().GetGameFolderPath();

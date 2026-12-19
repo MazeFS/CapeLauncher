@@ -1,9 +1,12 @@
 #nullable enable
+using CapeLandLauncher.Models;
 using CapeLandLauncher.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace CapeLandLauncher.ViewModels.Modals;
@@ -12,28 +15,47 @@ public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly MainViewModel _main;
     private readonly IGamePathService _gamePathService;
+    private readonly IThemeService _themeService;
 
     public int MaxSystemRamMb => _main.MaxSystemRamMb;
     public bool CanModifyFiles => !_main.IsBusy;
 
+    public string CurrentThemeId => _themeService.CurrentThemeId;
+    public IReadOnlyList<ThemeInfo> AvailableThemes => _themeService.AvailableThemes;
+
     [ObservableProperty] private int _allocatedRamMb;
     [ObservableProperty] private bool _closeAfterLaunch;
     [ObservableProperty] private double _userZoomScale;
+    [ObservableProperty] private ThemeInfo? _selectedTheme;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _statusColor = "#A1A1AA";
 
-    public SettingsViewModel(MainViewModel main, IGamePathService gamePathService)
+    public SettingsViewModel(MainViewModel main, IGamePathService gamePathService, IThemeService themeService)
     {
         _main = main;
         _gamePathService = gamePathService;
+        _themeService = themeService;
+
         _allocatedRamMb = main.AllocatedRamMb;
         _closeAfterLaunch = main.CloseAfterLaunch;
         _userZoomScale = main.UserZoomScale;
+
+        _selectedTheme = themeService.AvailableThemes.FirstOrDefault(t =>
+                            string.Equals(t.Id, themeService.CurrentThemeId, StringComparison.Ordinal))
+                         ?? themeService.AvailableThemes.FirstOrDefault();
+
+        themeService.ThemeChanged += OnThemeChanged;
     }
 
-    partial void OnAllocatedRamMbChanged(int value) => _main.AllocatedRamMb = value;
-    partial void OnCloseAfterLaunchChanged(bool value) => _main.CloseAfterLaunch = value;
-    partial void OnUserZoomScaleChanged(double value) => _main.UserZoomScale = value;
+    partial void OnSelectedThemeChanged(ThemeInfo? value)
+    {
+        if (value == null) return;
+        if (!string.Equals(value.Id, _themeService.CurrentThemeId, StringComparison.Ordinal))
+            _themeService.SetTheme(value.Id);
+    }
+
+    private void OnThemeChanged(object? sender, ThemeChangedEventArgs e)
+        => OnPropertyChanged(nameof(CurrentThemeId));
 
     [RelayCommand]
     private void OpenRootFolder() => _gamePathService.OpenFolder(_main.GamePath);
@@ -57,8 +79,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
             StatusMessage = "Кэш ядра и библиотек очищен (сборки и миры сохранены).";
             StatusColor = "#E4E4E7";
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "SettingsViewModel:ClearCache");
             StatusMessage = "Закройте запущенный Minecraft перед очисткой.";
             StatusColor = "#F87171";
         }
@@ -76,6 +99,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private void Close()
     {
         _main.CloseActiveModal();
+    }
+
+    protected override void OnDisposing()
+    {
+        _themeService.ThemeChanged -= OnThemeChanged;
+        base.OnDisposing();
     }
 
     private static void SafeDeleteDirectory(string targetDir)

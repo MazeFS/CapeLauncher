@@ -16,7 +16,7 @@
 			<Setter Property="Width" Value="104"/>
 			<Setter Property="Height" Value="34"/>
 			<Setter Property="CornerRadius" Value="10"/>
-			<Setter Property="Background" Value="#24FFFFFF"/>
+			<Setter Property="Background" Value="{DynamicResource AccentTabPillBgBrush}"/>
 			<Setter Property="HorizontalAlignment" Value="Left"/>
 			<Setter Property="VerticalAlignment" Value="Center"/>
 			<Setter Property="Transitions">
@@ -71,7 +71,7 @@
 		<vm:MainViewModel/>
 	</Design.DataContext>
 
-	<Panel Background="#0B0D13">
+	<Panel Background="{DynamicResource BgBaseBrush}">
 		<LayoutTransformControl>
 			<LayoutTransformControl.LayoutTransform>
 				<ScaleTransform ScaleX="{Binding EffectiveUiScale}" ScaleY="{Binding EffectiveUiScale}"/>
@@ -79,7 +79,7 @@
 
 			<Panel>
 				<Panel Classes="bg-intro" IsHitTestVisible="False">
-					<Rectangle Fill="#030406"/>
+					<Rectangle Fill="{DynamicResource BgBaseBrush}"/>
 
 					<Rectangle Opacity="0.18"
 					           RenderOptions.BitmapInterpolationMode="None">
@@ -104,15 +104,15 @@
 
 					<Grid Grid.Row="0" Classes="header-intro" ColumnDefinitions="*, Auto, *" Margin="28,16,28,10">
 						<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-							<Border Background="#12FFFFFF" CornerRadius="12" Width="42" Height="42" BorderBrush="#20FFFFFF" BorderThickness="1" ClipToBounds="True">
+							<Border Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="12" Width="42" Height="42" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" ClipToBounds="True">
 								<Image Source="/Assets/logo.png" Stretch="Uniform" Margin="4"/>
 							</Border>
-							<TextBlock Text="CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="24" VerticalAlignment="Center"/>
+							<TextBlock Text="CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="24" VerticalAlignment="Center"/>
 						</StackPanel>
 
 						<Border Grid.Column="1"
-						        Background="#0DFFFFFF"
-						        BorderBrush="#1AFFFFFF"
+						        Background="{DynamicResource AccentHeaderBgBrush}"
+						        BorderBrush="{DynamicResource AccentHeaderBorderBrush}"
 						        BorderThickness="1"
 						        CornerRadius="14"
 						        Padding="4"
@@ -149,9 +149,9 @@
 							        Padding="13,0"
 							        ToolTip.Tip="Новости и онлайн сервера">
 								<StackPanel Orientation="Horizontal" Spacing="8">
-									<Ellipse Width="7" Height="7" Fill="#FFFFFF" IsVisible="{Binding IsServerOnline}" VerticalAlignment="Center"/>
-									<Ellipse Width="7" Height="7" Fill="#52525B" IsVisible="{Binding !IsServerOnline}" VerticalAlignment="Center"/>
-									<TextBlock Text="{Binding OnlineCountText}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+									<Ellipse Width="7" Height="7" Fill="{DynamicResource StatusSuccessBrush}" IsVisible="{Binding IsServerOnline}" VerticalAlignment="Center"/>
+									<Ellipse Width="7" Height="7" Fill="{DynamicResource TextSubtleBrush}" IsVisible="{Binding !IsServerOnline}" VerticalAlignment="Center"/>
+									<TextBlock Text="{Binding OnlineCountText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
 								</StackPanel>
 							</Button>
 
@@ -159,17 +159,17 @@
 							        IsVisible="{Binding IsAuthenticated}"
 							        Classes="header-icon-btn"
 							        ToolTip.Tip="Обучение">
-								<TextBlock Text="?" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF"/>
+								<TextBlock Text="?" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
 
 							<Button Command="{Binding OpenAccountModalCommand}" IsVisible="{Binding IsAuthenticated}" Classes="header-icon-btn" ToolTip.Tip="Аккаунт">
 								<PathIcon Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z"
-								          Width="18" Height="18" Foreground="#FFFFFF"/>
+								          Width="18" Height="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
 
 							<Button Command="{Binding OpenSettingsModalCommand}" Classes="header-icon-btn" ToolTip.Tip="Настройки">
 								<PathIcon Data="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11.03L21.54,9.37C21.73,9.2 21.78,8.92 21.66,8.7L19.66,5.23C19.54,5 19.27,4.92 19.05,5L16.56,6C16.04,5.6 15.48,5.27 14.87,5L14.5,2.33C14.46,2.1 14.25,1.92 14,1.92H10C9.75,1.92 9.54,2.1 9.5,2.33L9.13,5C8.52,5.27 7.96,5.6 7.44,6L4.95,5C4.73,4.92 4.46,5 4.34,5.23L2.34,8.7C2.21,8.92 2.27,9.2 2.46,9.37L4.57,11.03C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.8 2.21,15.08 2.34,15.3L4.34,18.77C4.46,19 4.73,19.08 4.95,19L7.44,18C7.96,18.4 8.52,18.73 9.13,19L9.5,21.67C9.54,21.9 9.75,22.08 10,22.08H14C14.25,22.08 14.46,21.9 14.5,21.67L14.87,19C15.48,18.73 16.04,18.4 16.56,18L19.05,19C19.27,19.08 19.54,19 19.66,18.77L21.66,15.3C21.78,15.08 21.73,14.8 21.54,14.63L19.43,12.97Z"
-								          Width="18" Height="18" Foreground="#FFFFFF"/>
+								          Width="18" Height="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
 						</StackPanel>
 					</Grid>
@@ -177,8 +177,8 @@
 					<Panel Grid.Row="1" Margin="28,6,28,20">
 
 						<StackPanel IsVisible="{Binding IsAuthChecking}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-							<ProgressBar IsIndeterminate="True" Width="180" Height="4" Foreground="#FFFFFF" Background="#20FFFFFF"/>
-							<TextBlock Text="Проверка сессии..." Foreground="#A1A1AA" FontSize="13" HorizontalAlignment="Center"/>
+							<ProgressBar IsIndeterminate="True" Width="180" Height="4" Foreground="{DynamicResource ProgressFgBrush}" Background="{DynamicResource ProgressBgBrush}"/>
+							<TextBlock Text="Проверка сессии..." Foreground="{DynamicResource TextMutedBrush}" FontSize="13" HorizontalAlignment="Center"/>
 						</StackPanel>
 
 						<Border Classes="glass-card" Padding="28" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -189,7 +189,7 @@
 								</MultiBinding>
 							</Border.IsVisible>
 							<StackPanel Spacing="14">
-								<TextBlock Text="ВХОД В АККАУНТ" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+								<TextBlock Text="ВХОД В АККАУНТ" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
 
 								<TextBox Text="{Binding LoginInput, Mode=TwoWay}" Watermark="Никнейм или Email..." Classes="modern-input"/>
 
@@ -201,18 +201,18 @@
 									<TextBox.InnerRightContent>
 										<Button Command="{Binding TogglePasswordVisibilityCommand}" Background="Transparent" BorderThickness="0" Padding="8,0,10,0" Cursor="Hand">
 											<Panel>
-												<PathIcon IsVisible="{Binding !IsPasswordVisible}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="18" Height="18" Foreground="#71717A"/>
-												<PathIcon IsVisible="{Binding IsPasswordVisible}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="18" Height="18" Foreground="#FFFFFF"/>
+												<PathIcon IsVisible="{Binding !IsPasswordVisible}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="18" Height="18" Foreground="{DynamicResource TextSubtleBrush}"/>
+												<PathIcon IsVisible="{Binding IsPasswordVisible}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="18" Height="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
 											</Panel>
 										</Button>
 									</TextBox.InnerRightContent>
 								</TextBox>
 
-								<TextBlock Text="{Binding AuthError}" Foreground="#F87171" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
+								<TextBlock Text="{Binding AuthError}" Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
 								           IsVisible="{Binding AuthError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
 								<Button Command="{Binding LoginCommand}" IsEnabled="{Binding !IsLoggingIn}" Classes="stepped-play-btn" Margin="0,4,0,0">
-									<TextBlock Text="Войти" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="#FFFFFF"/>
+									<TextBlock Text="Войти" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="{DynamicResource TextOnAccentBrush}"/>
 								</Button>
 
 								<Button Command="{Binding OpenWebsiteCommand}" Classes="pill-action-btn" HorizontalAlignment="Center" Padding="14,7">
@@ -239,16 +239,16 @@
 				            ZIndex="20">
 					<Button Command="{Binding OpenWebsiteCommand}" Classes="ghost-corner-btn" ToolTip.Tip="Сайт capeland.ru">
 						<PathIcon Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.79 4.21,10.21L9,15V16A2,2 0 0,0 11,18M17.9,17.39C17.64,16.58 16.9,16 16,16H15V13A1,1 0 0,0 14,12H8V10H10A1,1 0 0,0 11,9V7H13A2,2 0 0,0 15,5V4.59C17.93,5.78 20,8.65 20,12C20,14.08 19.2,15.97 17.9,17.39Z"
-						          Width="17" Height="17" Foreground="#A1A1AA"/>
+						          Width="17" Height="17" Foreground="{DynamicResource GhostIconDefaultBrush}"/>
 					</Button>
 					<Button Command="{Binding OpenDiscordCommand}" Classes="ghost-corner-btn" ToolTip.Tip="Discord">
 						<PathIcon Data="M19.27,5.33C17.94,4.71 16.5,4.26 15,4A0.09,0.09 0 0,0 14.9,4.04C14.72,4.37 14.51,4.8 14.37,5.14C12.79,4.9 11.21,4.9 9.65,5.14C9.5,4.79 9.29,4.37 9.1,4.04A0.09,0.09 0 0,0 9,4C7.5,4.26 6.06,4.71 4.73,5.33A0.09,0.09 0 0,0 4.69,5.37C1.96,9.45 1.21,13.43 1.58,17.36A0.1,0.1 0 0,0 1.62,17.43C3.4,18.74 5.13,19.54 6.83,20.06A0.09,0.09 0 0,0 6.93,20.03C7.33,19.48 7.69,18.9 8,18.29A0.09,0.09 0 0,0 7.95,18.17C7.38,17.95 6.84,17.69 6.32,17.39A0.09,0.09 0 0,1 6.31,17.24C6.42,17.16 6.53,17.07 6.64,16.99A0.09,0.09 0 0,1 6.73,16.98C10.16,18.54 13.87,18.54 17.25,16.98A0.09,0.09 0 0,1 17.35,16.99C17.46,17.07 17.56,17.16 17.68,17.24A0.09,0.09 0 0,1 17.67,17.39C17.15,17.69 16.61,17.95 16.04,18.17A0.09,0.09 0 0,0 15.99,18.29C16.3,18.9 16.66,19.48 17.06,20.03A0.09,0.09 0 0,0 17.16,20.06C18.87,19.54 20.6,18.74 22.38,17.43A0.1,0.1 0 0,0 22.42,17.36C22.86,12.82 21.68,8.88 19.31,5.37A0.07,0.07 0 0,0 19.27,5.33M8.52,14.91C7.5,14.91 6.65,13.97 6.65,12.82C6.65,11.67 7.48,10.73 8.52,10.73C9.57,10.73 10.41,11.68 10.39,12.82C10.39,13.97 9.56,14.91 8.52,14.91M15.48,14.91C14.46,14.91 13.61,13.97 13.61,12.82C13.61,11.67 14.44,10.73 15.48,10.73C16.53,10.73 17.37,11.68 17.35,12.82C17.35,13.97 16.53,14.91 15.48,14.91Z"
-						          Width="17" Height="17" Foreground="#A1A1AA"/>
+						          Width="17" Height="17" Foreground="{DynamicResource GhostIconDefaultBrush}"/>
 					</Button>
 				</StackPanel>
 
 				<Panel Classes="modal-overlay" Classes.open="{Binding IsModalOpen}" ZIndex="50">
-					<Border Background="#AE050609" PointerPressed="OnModalBackdropPressed"/>
+					<Border Background="{DynamicResource OverlayBackdropBrush}" PointerPressed="OnModalBackdropPressed"/>
 					<ContentControl Content="{Binding ActiveModalViewModel}"
 					                HorizontalAlignment="Center"
 					                VerticalAlignment="Center"/>

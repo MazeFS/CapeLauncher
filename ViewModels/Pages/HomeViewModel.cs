@@ -112,8 +112,9 @@ public sealed partial class HomeViewModel : ViewModelBase
                 StatBlocksBrokenText = stats.BlocksBroken.ToString("N0", ru);
             });
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "HomeViewModel:LoadStats");
         }
     }
 
@@ -138,8 +139,10 @@ public sealed partial class HomeViewModel : ViewModelBase
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "HomeViewModel:LoadInstanceIcon");
+            nextIcon?.Dispose();
             nextIcon = null;
         }
 

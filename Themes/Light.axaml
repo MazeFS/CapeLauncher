@@ -1,0 +1,194 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+  <!-- ===================================================================== -->
+  <!--  BASE BACKGROUND LAYERS                                               -->
+  <!-- ===================================================================== -->
+
+  <!-- Deepest background: window root, full-screen panels -->
+  <Color x:Key="BgBase">#F5F5F5</Color>
+  <SolidColorBrush x:Key="BgBaseBrush" Color="{StaticResource BgBase}" />
+
+  <!-- Elevated surfaces: cards, modals, sidebars -->
+  <Color x:Key="BgCard">#FFFFFF</Color>
+  <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCard}" />
+
+  <!-- Input fields, dropdowns, list items -->
+  <Color x:Key="BgInput">#FFFFFF</Color>
+  <SolidColorBrush x:Key="BgInputBrush" Color="{StaticResource BgInput}" />
+
+  <!-- Subtle elevated surface (hovered cards, nested panels) -->
+  <Color x:Key="BgCardHover">#EBEBEB</Color>
+  <SolidColorBrush x:Key="BgCardHoverBrush" Color="{StaticResource BgCardHover}" />
+
+  <!-- Pressed/active state for interactive surfaces -->
+  <Color x:Key="BgCardPressed">#E0E0E0</Color>
+  <SolidColorBrush x:Key="BgCardPressedBrush" Color="{StaticResource BgCardPressed}" />
+
+  <!-- Overlay/backdrop behind modals (semi-transparent) -->
+  <Color x:Key="OverlayBackdrop">#80000000</Color>
+  <SolidColorBrush x:Key="OverlayBackdropBrush" Color="{StaticResource OverlayBackdrop}" />
+
+  <!-- Modal card background (slightly different from BgCard for depth) -->
+  <Color x:Key="BgModal">#FFFFFF</Color>
+  <SolidColorBrush x:Key="BgModalBrush" Color="{StaticResource BgModal}" />
+
+  <!-- ===================================================================== -->
+  <!--  TEXT / FOREGROUND                                                    -->
+  <!-- ===================================================================== -->
+
+  <!-- Primary text: headings, body, high-emphasis -->
+  <Color x:Key="TextPrimary">#18181B</Color>
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimary}" />
+
+  <!-- Secondary text: labels, descriptions, medium emphasis -->
+  <Color x:Key="TextSecondary">#3F3F46</Color>
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondary}" />
+
+  <!-- Muted text: placeholders, disabled, low emphasis -->
+  <Color x:Key="TextMuted">#71717A</Color>
+  <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMuted}" />
+
+  <!-- Subtle text: tertiary info, hints -->
+  <Color x:Key="TextSubtle">#A1A1AA</Color>
+  <SolidColorBrush x:Key="TextSubtleBrush" Color="{StaticResource TextSubtle}" />
+
+  <!-- Inverse text (on dark/colored buttons) -->
+  <Color x:Key="TextOnAccent">#FFFFFF</Color>
+  <SolidColorBrush x:Key="TextOnAccentBrush" Color="{StaticResource TextOnAccent}" />
+
+  <!-- Inverse text (on light backgrounds in light theme - e.g., active tabs with light accent bg) -->
+  <Color x:Key="TextOnLightBg">#FFFFFF</Color>
+  <SolidColorBrush x:Key="TextOnLightBgBrush" Color="{StaticResource TextOnLightBg}" />
+
+  <!-- ===================================================================== -->
+  <!--  BORDERS / DIVIDERS                                                   -->
+  <!-- ===================================================================== -->
+
+  <!-- Default border for cards, inputs, buttons -->
+  <Color x:Key="BorderDefault">#E4E4E7</Color>
+  <SolidColorBrush x:Key="BorderDefaultBrush" Color="{StaticResource BorderDefault}" />
+
+  <!-- Hover state for bordered elements -->
+  <Color x:Key="BorderHover">#D4D4D8</Color>
+  <SolidColorBrush x:Key="BorderHoverBrush" Color="{StaticResource BorderHover}" />
+
+  <!-- Focus ring / active border -->
+  <Color x:Key="BorderFocus">#3B82F6</Color>
+  <SolidColorBrush x:Key="BorderFocusBrush" Color="{StaticResource BorderFocus}" />
+
+  <!-- Subtle divider lines -->
+  <Color x:Key="BorderSubtle">#E4E4E7</Color>
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtle}" />
+
+  <!-- Card-specific border (used in glass-card style) -->
+  <Color x:Key="BorderCard">#E4E4E7</Color>
+  <SolidColorBrush x:Key="BorderCardBrush" Color="{StaticResource BorderCard}" />
+
+  <!-- Card border on hover -->
+  <Color x:Key="BorderCardHover">#D4D4D8</Color>
+  <SolidColorBrush x:Key="BorderCardHoverBrush" Color="{StaticResource BorderCardHover}" />
+
+  <!-- Checkbox border default -->
+  <Color x:Key="BorderCheckbox">#D4D4D8</Color>
+  <SolidColorBrush x:Key="BorderCheckboxBrush" Color="{StaticResource BorderCheckbox}" />
+
+  <!-- Checkbox border hover -->
+  <Color x:Key="BorderCheckboxHover">#3B82F6</Color>
+  <SolidColorBrush x:Key="BorderCheckboxHoverBrush" Color="{StaticResource BorderCheckboxHover}" />
+
+  <!-- Checkbox border checked -->
+  <Color x:Key="BorderCheckboxChecked">#3B82F6</Color>
+  <SolidColorBrush x:Key="BorderCheckboxCheckedBrush" Color="{StaticResource BorderCheckboxChecked}" />
+
+  <!-- ===================================================================== -->
+  <!--  ACCENT / BRAND                                                       -->
+  <!-- ===================================================================== -->
+
+  <!-- Primary brand accent (stepped play button gradient stops) -->
+  <Color x:Key="AccentPrimaryStart">#3B82F6</Color>
+  <Color x:Key="AccentPrimaryMid">#2563EB</Color>
+  <Color x:Key="AccentPrimaryEnd">#1D4ED8</Color>
+
+  <!-- Header icon button backgrounds (semi-transparent blue layers) -->
+  <Color x:Key="AccentHeaderBg">#3B82F6</Color>
+  <SolidColorBrush x:Key="AccentHeaderBgBrush" Color="{StaticResource AccentHeaderBg}" />
+  <Color x:Key="AccentHeaderBgHover">#2563EB</Color>
+  <SolidColorBrush x:Key="AccentHeaderBgHoverBrush" Color="{StaticResource AccentHeaderBgHover}" />
+  <Color x:Key="AccentHeaderBorder">#2563EB</Color>
+  <SolidColorBrush x:Key="AccentHeaderBorderBrush" Color="{StaticResource AccentHeaderBorder}" />
+  <Color x:Key="AccentHeaderBorderHover">#1D4ED8</Color>
+  <SolidColorBrush x:Key="AccentHeaderBorderHoverBrush" Color="{StaticResource AccentHeaderBorderHover}" />
+
+  <!-- Tab pill background (sliding tabs in header) -->
+  <Color x:Key="AccentTabPillBg">#3B82F6</Color>
+  <SolidColorBrush x:Key="AccentTabPillBgBrush" Color="{StaticResource AccentTabPillBg}" />
+
+  <!-- ===================================================================== -->
+  <!--  INTERACTIVE STATES                                                   -->
+  <!-- ===================================================================== -->
+
+  <!-- Ghost corner buttons (website, discord) -->
+  <Color x:Key="GhostIconDefault">#71717A</Color>
+  <SolidColorBrush x:Key="GhostIconDefaultBrush" Color="{StaticResource GhostIconDefault}" />
+
+  <!-- Pill action buttons (settings, modals) -->
+  <Color x:Key="BtnPillBg">#F5F5F5</Color>
+  <SolidColorBrush x:Key="BtnPillBgBrush" Color="{StaticResource BtnPillBg}" />
+  <Color x:Key="BtnPillBorder">#E4E4E7</Color>
+  <SolidColorBrush x:Key="BtnPillBorderBrush" Color="{StaticResource BtnPillBorder}" />
+  <Color x:Key="BtnPillBgHover">#EBEBEB</Color>
+  <SolidColorBrush x:Key="BtnPillBgHoverBrush" Color="{StaticResource BtnPillBgHover}" />
+  <Color x:Key="BtnPillBorderHover">#3B82F6</Color>
+  <SolidColorBrush x:Key="BtnPillBorderHoverBrush" Color="{StaticResource BtnPillBorderHover}" />
+
+  <!-- Icon save button (create instance modal) -->
+  <Color x:Key="BtnIconSaveBg">#3B82F6</Color>
+  <SolidColorBrush x:Key="BtnIconSaveBgBrush" Color="{StaticResource BtnIconSaveBg}" />
+  <Color x:Key="BtnIconSaveBgHover">#2563EB</Color>
+  <SolidColorBrush x:Key="BtnIconSaveBgHoverBrush" Color="{StaticResource BtnIconSaveBgHover}" />
+
+  <!-- Mini trash button -->
+  <Color x:Key="BtnTrashBgHover">#EF4444</Color>
+  <SolidColorBrush x:Key="BtnTrashBgHoverBrush" Color="{StaticResource BtnTrashBgHover}" />
+
+  <!-- Slider track (thumb uses Accent) -->
+  <Color x:Key="SliderTrackBg">#D4D4D8</Color>
+  <SolidColorBrush x:Key="SliderTrackBgBrush" Color="{StaticResource SliderTrackBg}" />
+
+  <!-- ProgressBar -->
+  <Color x:Key="ProgressBg">#D4D4D8</Color>
+  <SolidColorBrush x:Key="ProgressBgBrush" Color="{StaticResource ProgressBg}" />
+  <Color x:Key="ProgressFg">#3B82F6</Color>
+  <SolidColorBrush x:Key="ProgressFgBrush" Color="{StaticResource ProgressFg}" />
+
+  <!-- ===================================================================== -->
+  <!--  STATUS / SEMANTIC                                                    -->
+  <!-- ===================================================================== -->
+
+  <Color x:Key="StatusSuccess">#22C55E</Color>
+  <SolidColorBrush x:Key="StatusSuccessBrush" Color="{StaticResource StatusSuccess}" />
+  <Color x:Key="StatusDanger">#EF4444</Color>
+  <SolidColorBrush x:Key="StatusDangerBrush" Color="{StaticResource StatusDanger}" />
+  <Color x:Key="StatusWarning">#FBBF24</Color>
+  <SolidColorBrush x:Key="StatusWarningBrush" Color="{StaticResource StatusWarning}" />
+  <Color x:Key="StatusInfo">#3B82F6</Color>
+  <SolidColorBrush x:Key="StatusInfoBrush" Color="{StaticResource StatusInfo}" />
+
+  <!-- ===================================================================== -->
+  <!--  SPECIAL / GRADIENTS (kept as-is, referenced by key)                  -->
+  <!-- ===================================================================== -->
+
+  <!-- Stepped play button shape (path geometry) -->
+  <StreamGeometry x:Key="SteppedButtonShape">
+    M 14,0 H 226 V 6 H 234 V 12 H 240 V 42 H 234 V 48 H 226 V 54 H 14 V 48 H 6 V 42 H 0 V 12 H 6 V 6 H 14 Z
+  </StreamGeometry>
+
+  <!-- Card gradient background (used in glass-card style) -->
+  <LinearGradientBrush x:Key="CardGradientBg" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Color="#FFFFFF" Offset="0.0" />
+    <GradientStop Color="#F5F5F5" Offset="1.0" />
+  </LinearGradientBrush>
+
+</ResourceDictionary>

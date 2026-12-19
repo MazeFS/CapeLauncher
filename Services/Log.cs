@@ -43,7 +43,8 @@ public static class Log
         {
             lock (_lock)
             {
-                try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
+                try { File.AppendAllText(_logPath, line + Environment.NewLine); }
+                catch (Exception logEx) { System.Diagnostics.Debug.WriteLine($"Log write failed: {logEx.Message}"); }
             }
         }
     }

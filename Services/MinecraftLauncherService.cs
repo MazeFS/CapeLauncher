@@ -803,7 +803,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 if (!writerDisposed)
                 {
                     writerDisposed = true;
-                    try { logWriter.Dispose(); } catch { }
+                    try { logWriter.Dispose(); } catch (Exception wEx) { Log.Catch(wEx, "LaunchWindowsAsync:LogWriterDispose"); }
                 }
             }
         };
@@ -832,7 +832,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 if (!writerDisposed)
                 {
                     writerDisposed = true;
-                    try { logWriter.Dispose(); } catch { }
+                    try { logWriter.Dispose(); } catch (Exception writerEx) { Log.Catch(writerEx, "MinecraftLauncherService:DisposeLogWriter"); }
                 }
             }
             try { process.Dispose(); } catch (Exception disposeEx) { Log.Catch(disposeEx, "LaunchWindowsAsync:Start:Dispose"); }

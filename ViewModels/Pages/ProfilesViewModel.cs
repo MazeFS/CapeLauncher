@@ -81,8 +81,9 @@ public sealed partial class ProfileTileViewModel : ObservableObject
                 return new Bitmap(stream);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "ProfilesViewModel:LoadIcon");
         }
 
         return null;

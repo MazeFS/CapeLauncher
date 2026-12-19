@@ -5,8 +5,8 @@
              x:DataType="modals:ServerSetupViewModel">
 
 	<Border Classes="modal-card"
-	        Background="#F40E1017"
-	        BorderBrush="#222636"
+	        Background="{DynamicResource BgModalBrush}"
+	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
 	        Width="440"
@@ -15,17 +15,17 @@
 
 			<Grid ColumnDefinitions="*, Auto">
 				<StackPanel Grid.Column="0" Spacing="4">
-					<TextBlock Text="ПЕРВЫЙ ЗАПУСК CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="19"/>
-					<TextBlock Text="Выберите дополнительные компоненты для комфортной игры на сервере:" Foreground="#A1A1AA" FontSize="12" TextWrapping="Wrap"/>
+					<TextBlock Text="ПЕРВЫЙ ЗАПУСК CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="19"/>
+					<TextBlock Text="Выберите дополнительные компоненты для комфортной игры на сервере:" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
 				</StackPanel>
 				<Button Grid.Column="1" Command="{Binding CancelCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top">
-					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 			</Grid>
 
-			<Border Background="#131620" CornerRadius="14" Padding="16">
+			<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16">
 				<StackPanel Spacing="8">
-					<TextBlock Text="ДОПОЛНИТЕЛЬНЫЕ КОМПОНЕНТЫ" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5" Margin="0,0,0,4"/>
+					<TextBlock Text="ДОПОЛНИТЕЛЬНЫЕ КОМПОНЕНТЫ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" Margin="0,0,0,4"/>
 					<CheckBox IsChecked="{Binding IncludeVisualMods, Mode=TwoWay}" Content="Визуальные моды (анимации и эффекты)" Classes="mc-check"/>
 					<CheckBox IsChecked="{Binding IncludeShaders, Mode=TwoWay}" Content="Наборы шейдеров" Classes="mc-check"/>
 					<CheckBox IsChecked="{Binding IncludeResourcePacks, Mode=TwoWay}" Content="Фирменные ресурс-паки" Classes="mc-check"/>
@@ -34,17 +34,17 @@
 			</Border>
 
 			<TextBlock Text="Обязательные моды, античит CapeGuard и ядро установятся автоматически. Выбор всегда можно изменить в настройках сборки."
-			           Foreground="#71717A"
+			           Foreground="{DynamicResource TextSubtleBrush}"
 			           FontSize="11.5"
 			           TextWrapping="Wrap"/>
 
 			<Grid ColumnDefinitions="Auto, *, Auto">
 				<Button Grid.Column="0" Command="{Binding CancelCommand}" Classes="pill-action-btn" Padding="16,10">
-					<TextBlock Text="Отмена" FontSize="12.5" Foreground="#A1A1AA"/>
+					<TextBlock Text="Отмена" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}"/>
 				</Button>
 
-				<Button Grid.Column="2" Command="{Binding ConfirmAndPlayCommand}" Classes="pill-action-btn" Background="#FFFFFF" BorderBrush="#FFFFFF" Padding="20,10">
-					<TextBlock Text="Установить и играть" FontSize="13" FontWeight="Bold" Foreground="#090A0E"/>
+				<Button Grid.Column="2" Command="{Binding ConfirmAndPlayCommand}" Classes="pill-action-btn" Background="{DynamicResource BtnIconSaveBgBrush}" BorderBrush="{DynamicResource BtnIconSaveBgBrush}" Padding="20,10">
+					<TextBlock Text="Установить и играть" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
 				</Button>
 			</Grid>
 		</StackPanel>

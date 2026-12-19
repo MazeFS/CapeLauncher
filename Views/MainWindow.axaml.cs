@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
+using CapeLandLauncher.Services;
 using CapeLandLauncher.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using System;
@@ -34,8 +35,9 @@ public partial class MainWindow : Window
                 Icon = new WindowIcon(stream);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "MainWindow:LoadWindowIcon");
         }
     }
 

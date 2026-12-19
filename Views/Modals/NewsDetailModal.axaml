@@ -6,8 +6,8 @@
              x:DataType="modals:NewsDetailModalViewModel">
 
 	<Border Classes="modal-card"
-	        Background="#F50E1017"
-	        BorderBrush="#222636"
+	        Background="{DynamicResource BgModalBrush}"
+	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
 	        Width="700"
@@ -19,12 +19,12 @@
 				<TextBlock Grid.Column="0"
 				           Text="{Binding Title}"
 				           FontFamily="{StaticResource MinecraftFont}"
-				           Foreground="#FFFFFF"
+				           Foreground="{DynamicResource TextPrimaryBrush}"
 				           FontSize="20"
 				           TextTrimming="CharacterEllipsis"
 				           VerticalAlignment="Center"/>
 				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
-					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 			</Grid>
 
@@ -40,12 +40,12 @@
 			<ProgressBar Grid.Row="2"
 			             IsIndeterminate="True"
 			             Height="3"
-			             Foreground="#FFFFFF"
-			             Background="#20FFFFFF"
+			             Foreground="{DynamicResource ProgressFgBrush}"
+			             Background="{DynamicResource ProgressBgBrush}"
 			             IsVisible="{Binding IsLoading}"
 			             Margin="0,0,0,10"/>
 
-			<Border Grid.Row="3" Background="#131620" CornerRadius="16" Padding="18">
+			<Border Grid.Row="3" Background="{DynamicResource BgCardBrush}" CornerRadius="16" Padding="18">
 				<md:MarkdownScrollViewer Markdown="{Binding MarkdownContent}"
 				                         TextElement.FontFamily="Inter, Noto Sans, sans-serif"
 				                         TextElement.FontSize="13"/>

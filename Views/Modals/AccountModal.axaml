@@ -6,15 +6,15 @@
              x:DataType="modals:AccountModalViewModel">
 
 	<Border Classes="modal-card"
-	        Background="#F40E1017"
-	        BorderBrush="#222636"
+	        Background="{DynamicResource BgModalBrush}"
+	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
 	        Width="660"
 	        Height="430"
 	        Padding="24">
 		<Grid ColumnDefinitions="230, *">
-			<Border Grid.Column="0" Background="#0DFFFFFF" CornerRadius="16" Padding="10" Margin="0,0,22,0">
+			<Border Grid.Column="0" Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="16" Padding="10" Margin="0,0,22,0">
 				<controls:Skin3DControl SkinBytes="{Binding PreviewSkinBytes}"
 				                        CapeBytes="{Binding PreviewCapeBytes}"
 				                        InspectTrigger="{Binding InspectTrigger}"
@@ -25,25 +25,25 @@
 			<Grid Grid.Column="1" RowDefinitions="Auto, Auto, *, Auto, Auto">
 				<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,16">
 					<StackPanel Grid.Column="0" Spacing="3">
-						<TextBlock Text="{Binding Username}" FontFamily="{StaticResource MinecraftFont}" FontSize="28" Foreground="#FFFFFF"/>
-						<TextBlock Text="{Binding Rank}" FontSize="12" Foreground="#A1A1AA"/>
+						<TextBlock Text="{Binding Username}" FontFamily="{StaticResource MinecraftFont}" FontSize="28" Foreground="{DynamicResource TextPrimaryBrush}"/>
+						<TextBlock Text="{Binding Rank}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
 					</StackPanel>
 					<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top">
-						<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+						<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 					</Button>
 				</Grid>
 
 				<Grid Grid.Row="1" ColumnDefinitions="*, *" Margin="0,0,0,14">
 					<Button Grid.Column="0" Click="OnPickSkinClicked" Classes="pill-action-btn" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
 						<StackPanel Orientation="Horizontal" Spacing="8">
-							<PathIcon Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="16" Height="16" Foreground="#FFFFFF"/>
+							<PathIcon Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="16" Height="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
 							<TextBlock Text="Скин" FontSize="12.5" FontWeight="SemiBold"/>
 						</StackPanel>
 					</Button>
 
 					<Button Grid.Column="1" Click="OnPickCapeClicked" Classes="pill-action-btn" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
 						<StackPanel Orientation="Horizontal" Spacing="8">
-							<PathIcon Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="15" Height="15" Foreground="#FFFFFF"/>
+							<PathIcon Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="15" Height="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
 							<TextBlock Text="Плащ" FontSize="12.5" FontWeight="SemiBold"/>
 						</StackPanel>
 					</Button>
@@ -51,8 +51,8 @@
 
 				<Grid Grid.Row="2" RowDefinitions="Auto, *">
 					<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,6">
-						<TextBlock Grid.Column="0" Text="О себе" Foreground="#A1A1AA" FontSize="11.5"/>
-						<TextBlock Grid.Column="1" Text="{Binding BioInput.Length, StringFormat='{}{0}/250'}" Foreground="#52525B" FontSize="10.5"/>
+						<TextBlock Grid.Column="0" Text="О себе" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5"/>
+						<TextBlock Grid.Column="1" Text="{Binding BioInput.Length, StringFormat='{}{0}/250'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
 					</Grid>
 					<TextBox Grid.Row="1"
 					         Text="{Binding BioInput, Mode=TwoWay}"
@@ -73,11 +73,11 @@
 
 				<Grid Grid.Row="4" ColumnDefinitions="Auto, *, Auto" Margin="0,12,0,0">
 					<Button Grid.Column="0" Command="{Binding LogoutCommand}" Classes="pill-action-btn" Width="40" Height="40" Padding="0" ToolTip.Tip="Выйти из аккаунта">
-						<PathIcon Data="M16,17V14H9V10H16V7L21,12L16,17M14,2A2,2 0 0,1 16,4V6H14V4H5V20H14V18H16V20A2,2 0 0,1 14,22H5A2,2 0 0,1 3,20V4A2,2 0 0,1 5,2H14Z" Width="16" Height="16" Foreground="#D4D4D8"/>
+						<PathIcon Data="M16,17V14H9V10H16V7L21,12L16,17M14,2A2,2 0 0,1 16,4V6H14V4H5V20H14V18H16V20A2,2 0 0,1 14,22H5A2,2 0 0,1 3,20V4A2,2 0 0,1 5,2H14Z" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
 					</Button>
 
 					<Button Grid.Column="2" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" Classes="icon-save-btn" ToolTip.Tip="Сохранить">
-						<PathIcon Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z" Width="18" Height="18" Foreground="#090A0E"/>
+						<PathIcon Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z" Width="18" Height="18" Foreground="{DynamicResource TextOnAccentBrush}"/>
 					</Button>
 				</Grid>
 			</Grid>

@@ -6,8 +6,8 @@
              x:DataType="modals:CreateInstanceViewModel">
 
 	<Border Classes="modal-card"
-	        Background="#F50E1017"
-	        BorderBrush="#222636"
+	        Background="{DynamicResource BgModalBrush}"
+	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
 	        Width="560"
@@ -16,9 +16,9 @@
 		<Grid RowDefinitions="Auto, *, Auto">
 
 			<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,14">
-				<TextBlock Grid.Column="0" Text="НОВАЯ СБОРКА" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="20" VerticalAlignment="Center"/>
+				<TextBlock Grid.Column="0" Text="НОВАЯ СБОРКА" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="20" VerticalAlignment="Center"/>
 				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
-					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
+					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 			</Grid>
 
@@ -28,8 +28,8 @@
 					<Grid ColumnDefinitions="Auto, *">
 						<StackPanel Grid.Column="0" Spacing="6" Margin="0,0,16,0" HorizontalAlignment="Center">
 							<Button Click="OnPickIconClicked"
-							        Background="#131620"
-							        BorderBrush="#2A2F42"
+							        Background="{DynamicResource BgCardBrush}"
+							        BorderBrush="{DynamicResource BorderDefaultBrush}"
 							        BorderThickness="1"
 							        CornerRadius="14"
 							        Width="76"
@@ -49,7 +49,7 @@
 							        Padding="0"
 							        HorizontalAlignment="Center"
 							        Cursor="Hand">
-								<TextBlock Text="Сбросить" FontSize="10.5" Foreground="#A1A1AA"/>
+								<TextBlock Text="Сбросить" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
 							</Button>
 						</StackPanel>
 
@@ -71,13 +71,13 @@
 								<ItemsControl.ItemTemplate>
 									<DataTemplate x:DataType="x:String">
 										<Button Click="OnGroupChipClicked"
-										        Background="#14FFFFFF"
+										        Background="{DynamicResource AccentHeaderBgBrush}"
 										        BorderThickness="0"
 										        CornerRadius="7"
 										        Padding="8,3"
 										        Margin="0,0,6,4"
 										        Cursor="Hand">
-											<TextBlock Text="{Binding}" FontSize="11" Foreground="#D4D4D8"/>
+											<TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
 										</Button>
 									</DataTemplate>
 								</ItemsControl.ItemTemplate>
@@ -85,9 +85,9 @@
 						</StackPanel>
 					</Grid>
 
-					<Border Background="#131620" CornerRadius="14" Padding="12" IsVisible="{Binding HasSavedIcons}">
+					<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="12" IsVisible="{Binding HasSavedIcons}">
 						<StackPanel Spacing="8">
-							<TextBlock Text="СОХРАНЁННЫЕ ИКОНКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10"/>
+							<TextBlock Text="СОХРАНЁННЫЕ ИКОНКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10"/>
 							<ItemsControl ItemsSource="{Binding SavedIcons}">
 								<ItemsControl.ItemsPanel>
 									<ItemsPanelTemplate>
@@ -97,8 +97,8 @@
 								<ItemsControl.ItemTemplate>
 									<DataTemplate x:DataType="modals:SavedIconOptionViewModel">
 										<Button Click="OnSavedIconClicked"
-										        Background="#0DFFFFFF"
-										        BorderBrush="#2AFFFFFF"
+										        Background="{DynamicResource AccentHeaderBgBrush}"
+										        BorderBrush="{DynamicResource AccentHeaderBorderBrush}"
 										        BorderThickness="1"
 										        CornerRadius="9"
 										        Width="38"
@@ -114,13 +114,13 @@
 						</StackPanel>
 					</Border>
 
-					<Border Background="#131620" CornerRadius="14" Padding="14">
+					<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
 						<StackPanel Spacing="10">
 							<Grid ColumnDefinitions="*, Auto, Auto">
-								<TextBlock Grid.Column="0" Text="ВЕРСИЯ MINECRAFT" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5" VerticalAlignment="Center"/>
+								<TextBlock Grid.Column="0" Text="ВЕРСИЯ MINECRAFT" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" VerticalAlignment="Center"/>
 								<CheckBox Grid.Column="1" IsChecked="{Binding ShowSnapshots, Mode=TwoWay}" Content="Снапшоты" Classes="mc-check" Margin="0,0,10,0"/>
 								<Button Grid.Column="2" Command="{Binding RefreshVersionsCommand}" Classes="header-icon-btn" Width="28" Height="28" ToolTip.Tip="Обновить список">
-									<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" Width="13" Height="13" Foreground="#D4D4D8"/>
+									<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}"/>
 								</Button>
 							</Grid>
 
@@ -129,44 +129,44 @@
 							         Classes="modern-input"
 							         Padding="11,8"/>
 
-							<ProgressBar IsIndeterminate="True" Height="3" Foreground="#FFFFFF" Background="#20FFFFFF" IsVisible="{Binding IsLoadingVersions}"/>
+							<ProgressBar IsIndeterminate="True" Height="3" Foreground="{DynamicResource ProgressFgBrush}" Background="{DynamicResource ProgressBgBrush}" IsVisible="{Binding IsLoadingVersions}"/>
 
 							<ListBox ItemsSource="{Binding FilteredVersions}"
 							         SelectedItem="{Binding SelectedMcVersion, Mode=TwoWay}"
 							         Height="126"
-							         Background="#0D0F16"
-							         BorderBrush="#242838"
+							         Background="{DynamicResource BgInputBrush}"
+							         BorderBrush="{DynamicResource BorderDefaultBrush}"
 							         BorderThickness="1"
 							         CornerRadius="10">
 								<ListBox.ItemTemplate>
 									<DataTemplate x:DataType="services:McVersionEntry">
 										<Grid ColumnDefinitions="*, Auto" Margin="4,1">
-											<TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="#FFFFFF" FontSize="12.5" FontWeight="SemiBold"/>
-											<TextBlock Grid.Column="1" Text="{Binding Type}" Foreground="#71717A" FontSize="11"/>
+											<TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="SemiBold"/>
+											<TextBlock Grid.Column="1" Text="{Binding Type}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11"/>
 										</Grid>
 									</DataTemplate>
 								</ListBox.ItemTemplate>
 							</ListBox>
 
-							<TextBlock Text="ЗАГРУЗЧИК" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5" Margin="0,4,0,0"/>
+							<TextBlock Text="ЗАГРУЗЧИК" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" Margin="0,4,0,0"/>
 
 							<WrapPanel Orientation="Horizontal">
-								<RadioButton IsChecked="{Binding IsFabricSelected, Mode=TwoWay}" Content="Fabric" Foreground="#E4E4E7" GroupName="CreateLoader" Margin="0,0,14,4"/>
-								<RadioButton IsChecked="{Binding IsQuiltSelected, Mode=TwoWay}" Content="Quilt" Foreground="#E4E4E7" GroupName="CreateLoader" Margin="0,0,14,4"/>
-								<RadioButton IsChecked="{Binding IsNeoForgeSelected, Mode=TwoWay}" Content="NeoForge" Foreground="#E4E4E7" GroupName="CreateLoader" Margin="0,0,14,4"/>
-								<RadioButton IsChecked="{Binding IsForgeSelected, Mode=TwoWay}" Content="Forge" Foreground="#E4E4E7" GroupName="CreateLoader" Margin="0,0,14,4"/>
-								<RadioButton IsChecked="{Binding IsVanillaSelected, Mode=TwoWay}" Content="Vanilla" Foreground="#E4E4E7" GroupName="CreateLoader" Margin="0,0,0,4"/>
+								<RadioButton IsChecked="{Binding IsFabricSelected, Mode=TwoWay}" Content="Fabric" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="CreateLoader" Margin="0,0,14,4"/>
+								<RadioButton IsChecked="{Binding IsQuiltSelected, Mode=TwoWay}" Content="Quilt" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="CreateLoader" Margin="0,0,14,4"/>
+								<RadioButton IsChecked="{Binding IsNeoForgeSelected, Mode=TwoWay}" Content="NeoForge" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="CreateLoader" Margin="0,0,14,4"/>
+								<RadioButton IsChecked="{Binding IsForgeSelected, Mode=TwoWay}" Content="Forge" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="CreateLoader" Margin="0,0,14,4"/>
+								<RadioButton IsChecked="{Binding IsVanillaSelected, Mode=TwoWay}" Content="Vanilla" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="CreateLoader" Margin="0,0,0,4"/>
 							</WrapPanel>
 
 							<StackPanel Spacing="8" IsVisible="{Binding HasModLoader}">
-								<ProgressBar IsIndeterminate="True" Height="3" Foreground="#FFFFFF" Background="#20FFFFFF" IsVisible="{Binding IsLoadingLoaders}"/>
+								<ProgressBar IsIndeterminate="True" Height="3" Foreground="{DynamicResource ProgressFgBrush}" Background="{DynamicResource ProgressBgBrush}" IsVisible="{Binding IsLoadingLoaders}"/>
 								<ComboBox ItemsSource="{Binding LoaderVersions}"
 								          SelectedItem="{Binding SelectedLoaderVersion, Mode=TwoWay}"
 								          HorizontalAlignment="Stretch"
 								          MaxDropDownHeight="180">
 									<ComboBox.ItemTemplate>
 										<DataTemplate x:DataType="services:LoaderVersionEntry">
-											<TextBlock Text="{Binding Version}" Foreground="#FFFFFF" FontSize="12.5"/>
+											<TextBlock Text="{Binding Version}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5"/>
 										</DataTemplate>
 									</ComboBox.ItemTemplate>
 								</ComboBox>
@@ -185,7 +185,7 @@
 
 			<StackPanel Grid.Row="2" Spacing="10" Margin="0,12,0,0">
 				<TextBlock Text="{Binding ErrorText}"
-				           Foreground="#F87171"
+				           Foreground="{DynamicResource StatusDangerBrush}"
 				           FontSize="12"
 				           TextWrapping="Wrap"
 				           IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -194,10 +194,10 @@
 					<Button Grid.Column="1"
 					        Command="{Binding CreateCommand}"
 					        Classes="pill-action-btn"
-					        Background="#FFFFFF"
-					        BorderBrush="#FFFFFF"
+					        Background="{DynamicResource BtnIconSaveBgBrush}"
+					        BorderBrush="{DynamicResource BtnIconSaveBgBrush}"
 					        Padding="22,10">
-						<TextBlock Text="Создать сборку" FontSize="13" FontWeight="Bold" Foreground="#090A0E"/>
+						<TextBlock Text="Создать сборку" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
 					</Button>
 				</Grid>
 			</StackPanel>

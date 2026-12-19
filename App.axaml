@@ -4,381 +4,369 @@
              xmlns:local="using:CapeLandLauncher"
              RequestedThemeVariant="Dark">
 
-	<Application.DataTemplates>
-		<local:ViewLocator />
-	</Application.DataTemplates>
+    <Application.DataTemplates>
+        <local:ViewLocator />
+    </Application.DataTemplates>
 
-	<Application.Resources>
-		<FontFamily x:Key="MinecraftFont">avares://CapeLandLauncher/Assets/MinecraftRus.ttf#Minecraft Rus</FontFamily>
-		<StreamGeometry x:Key="SteppedButtonShape">
-			M 14,0 H 226 V 6 H 234 V 12 H 240 V 42 H 234 V 48 H 226 V 54 H 14 V 48 H 6 V 42 H 0 V 12 H 6 V 6 H 14 Z
-		</StreamGeometry>
-		<LinearGradientBrush x:Key="CardGradientBg" StartPoint="0%,0%" EndPoint="100%,100%">
-			<GradientStop Color="#141620" Offset="0.0"/>
-			<GradientStop Color="#0B0C11" Offset="1.0"/>
-		</LinearGradientBrush>
-	</Application.Resources>
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- Minecraft font - must be at Application level for global access -->
+            <FontFamily x:Key="MinecraftFont">avares://CapeLandLauncher/Assets/MinecraftRus.ttf#Minecraft Rus</FontFamily>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceInclude x:Key="Dark" Source="Themes/Dark.axaml" />
+                <ResourceInclude x:Key="Light" Source="Themes/Light.axaml" />
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
 
-	<Application.Styles>
-		<FluentTheme />
+    <Application.Styles>
+        <FluentTheme />
 
-		<Style Selector="Panel.modal-overlay">
-			<Setter Property="Opacity" Value="0"/>
-			<Setter Property="IsHitTestVisible" Value="False"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<DoubleTransition Property="Opacity" Duration="0:0:0.22" Easing="CubicEaseOut"/>
-				</Transitions>
-			</Setter>
-		</Style>
-		<Style Selector="Panel.modal-overlay.open">
-			<Setter Property="Opacity" Value="1"/>
-			<Setter Property="IsHitTestVisible" Value="True"/>
-		</Style>
-
-		<Style Selector="Panel.modal-overlay Border.modal-card">
-			<Setter Property="RenderTransform" Value="scale(0.92)"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="BorderBrush" Duration="0:0:0.22"/>
-					<ThicknessTransition Property="BorderThickness" Duration="0:0:0.20"/>
-					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="CubicEaseOut"/>
-				</Transitions>
-			</Setter>
-		</Style>
-		<Style Selector="Panel.modal-overlay.open Border.modal-card">
-			<Setter Property="RenderTransform" Value="scale(1.0)"/>
-		</Style>
-
-		<Style Selector="Border.glass-card">
-			<Setter Property="Background" Value="{StaticResource CardGradientBg}"/>
-			<Setter Property="CornerRadius" Value="16"/>
-			<Setter Property="BorderBrush" Value="#1E212E"/>
-			<Setter Property="BorderThickness" Value="1"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="BorderBrush" Duration="0:0:0.24" Easing="CubicEaseOut"/>
-					<BrushTransition Property="Background" Duration="0:0:0.24" Easing="CubicEaseOut"/>
-					<ThicknessTransition Property="BorderThickness" Duration="0:0:0.20" Easing="CubicEaseOut"/>
-				</Transitions>
-			</Setter>
-		</Style>
-		<Style Selector="Border.glass-card:pointerover">
-			<Setter Property="BorderBrush" Value="#32384E"/>
-		</Style>
-
-		<Style Selector="CheckBox.mc-check">
-			<Setter Property="Foreground" Value="#D4D4D8"/>
-			<Setter Property="FontSize" Value="12.5"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Margin" Value="0,3"/>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent">
-						<Border Name="Box" Width="18" Height="18" CornerRadius="2"
-						        Background="#101219" BorderBrush="#484E63" BorderThickness="1.5">
-							<Border.Transitions>
-								<Transitions>
-									<BrushTransition Property="BorderBrush" Duration="0:0:0.16"/>
-									<BrushTransition Property="Background" Duration="0:0:0.16"/>
-								</Transitions>
-							</Border.Transitions>
-							<PathIcon Name="CheckMark"
-							          Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"
-							          Width="11" Height="11" Foreground="#090A0E" IsVisible="False"/>
-						</Border>
-						<ContentPresenter Content="{TemplateBinding Content}"
-						                  ContentTemplate="{TemplateBinding ContentTemplate}"
-						                  VerticalAlignment="Center"/>
-					</StackPanel>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="CheckBox.mc-check:pointerover /template/ Border#Box">
-			<Setter Property="BorderBrush" Value="#80FFFFFF"/>
-		</Style>
-		<Style Selector="CheckBox.mc-check:checked /template/ Border#Box">
-			<Setter Property="Background" Value="#FFFFFF"/>
-			<Setter Property="BorderBrush" Value="#FFFFFF"/>
-		</Style>
-		<Style Selector="CheckBox.mc-check:checked /template/ PathIcon#CheckMark">
-			<Setter Property="IsVisible" Value="True"/>
-		</Style>
-
-		<Style Selector="Button.stepped-play-btn">
-			<Setter Property="Width" Value="250"/>
-			<Setter Property="Height" Value="54"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="HorizontalAlignment" Value="Center"/>
-			<Setter Property="Opacity" Value="1.0"/>
-			<Setter Property="RenderTransform" Value="scale(1.0)"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<DoubleTransition Property="Opacity" Duration="0:0:0.16"/>
-					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Panel Width="250" Height="54">
-						<Path Data="{StaticResource SteppedButtonShape}" Fill="#000000" Stretch="Fill"/>
-						<Path Data="{StaticResource SteppedButtonShape}" Margin="2.5" Stretch="Fill">
-							<Path.Fill>
-								<LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-									<GradientStop Color="#3A3F4D" Offset="0.0"/>
-									<GradientStop Color="#22252F" Offset="0.5"/>
-									<GradientStop Color="#14161D" Offset="1.0"/>
-								</LinearGradientBrush>
-							</Path.Fill>
-						</Path>
-						<Path Data="{StaticResource SteppedButtonShape}" Margin="4,4,4,26" Opacity="0.16" Fill="#FFFFFF" Stretch="Fill"/>
-						<ContentPresenter Name="PART_ContentPresenter"
-						                  Content="{TemplateBinding Content}"
-						                  ContentTemplate="{TemplateBinding ContentTemplate}"
-						                  HorizontalAlignment="Center"
-						                  VerticalAlignment="Center"/>
-					</Panel>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.stepped-play-btn:pointerover">
-			<Setter Property="Opacity" Value="0.88"/>
-		</Style>
-		<Style Selector="Button.stepped-play-btn:pressed">
-			<Setter Property="RenderTransform" Value="scale(0.97)"/>
-		</Style>
-		<Style Selector="Button.stepped-play-btn:disabled">
-			<Setter Property="Opacity" Value="0.5"/>
-			<Setter Property="Cursor" Value="Arrow"/>
-		</Style>
-
-		<Style Selector="Button.header-icon-btn">
-			<Setter Property="Background" Value="#14FFFFFF"/>
-			<Setter Property="Foreground" Value="#FFFFFF"/>
-			<Setter Property="BorderBrush" Value="#20FFFFFF"/>
-			<Setter Property="BorderThickness" Value="1"/>
-			<Setter Property="CornerRadius" Value="20"/>
-			<Setter Property="Width" Value="40"/>
-			<Setter Property="Height" Value="40"/>
-			<Setter Property="Padding" Value="0"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="Background" Duration="0:0:0.18"/>
-					<BrushTransition Property="BorderBrush" Duration="0:0:0.18"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}"
-					        BorderBrush="{TemplateBinding BorderBrush}"
-					        BorderThickness="{TemplateBinding BorderThickness}"
-					        CornerRadius="{TemplateBinding CornerRadius}">
-						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.header-icon-btn:pointerover">
-			<Setter Property="Background" Value="#28FFFFFF"/>
-			<Setter Property="BorderBrush" Value="#48FFFFFF"/>
-		</Style>
-
-		<Style Selector="Button.sliding-tab-btn">
-			<Setter Property="Background" Value="Transparent"/>
-			<Setter Property="Foreground" Value="#8E95A5"/>
-			<Setter Property="BorderThickness" Value="0"/>
-			<Setter Property="Width" Value="104"/>
-			<Setter Property="Height" Value="34"/>
-			<Setter Property="CornerRadius" Value="10"/>
-			<Setter Property="FontSize" Value="13"/>
-			<Setter Property="FontWeight" Value="SemiBold"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="Foreground" Duration="0:0:0.18"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
-						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.sliding-tab-btn:pointerover">
-			<Setter Property="Foreground" Value="#E4E4E7"/>
-		</Style>
-		<Style Selector="Button.sliding-tab-btn.active">
-			<Setter Property="Foreground" Value="#FFFFFF"/>
-		</Style>
-
-		<Style Selector="Button.nav-tab-btn">
-			<Setter Property="Background" Value="Transparent"/>
-			<Setter Property="Foreground" Value="#8E95A5"/>
-			<Setter Property="BorderThickness" Value="0"/>
-			<Setter Property="CornerRadius" Value="10"/>
-			<Setter Property="Padding" Value="14,7"/>
-			<Setter Property="FontSize" Value="12.5"/>
-			<Setter Property="FontWeight" Value="SemiBold"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="Background" Duration="0:0:0.16"/>
-					<BrushTransition Property="Foreground" Duration="0:0:0.16"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}"
-					        CornerRadius="{TemplateBinding CornerRadius}"
-					        Padding="{TemplateBinding Padding}">
-						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.nav-tab-btn:pointerover">
-			<Setter Property="Background" Value="#14FFFFFF"/>
-			<Setter Property="Foreground" Value="#E4E4E7"/>
-		</Style>
-		<Style Selector="Button.nav-tab-btn.active">
-			<Setter Property="Background" Value="#24FFFFFF"/>
-			<Setter Property="Foreground" Value="#FFFFFF"/>
-		</Style>
-
-		<Style Selector="Button.ghost-corner-btn">
-			<Setter Property="Background" Value="Transparent"/>
-			<Setter Property="BorderThickness" Value="0"/>
-			<Setter Property="Width" Value="28"/>
-			<Setter Property="Height" Value="28"/>
-			<Setter Property="Padding" Value="0"/>
-			<Setter Property="Opacity" Value="0.42"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="Transparent">
-						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.ghost-corner-btn:pointerover">
-			<Setter Property="Opacity" Value="0.92"/>
-		</Style>
-
-		<Style Selector="Button.pill-action-btn">
-			<Setter Property="Background" Value="#151822"/>
-			<Setter Property="Foreground" Value="#FFFFFF"/>
-			<Setter Property="BorderBrush" Value="#242838"/>
-			<Setter Property="BorderThickness" Value="1"/>
-			<Setter Property="CornerRadius" Value="12"/>
-			<Setter Property="Padding" Value="14,10"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="RenderTransform" Value="scale(1.0)"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="Background" Duration="0:0:0.18"/>
-					<BrushTransition Property="BorderBrush" Duration="0:0:0.18"/>
-					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.10" Easing="CubicEaseOut"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}"
-					        BorderBrush="{TemplateBinding BorderBrush}"
-					        BorderThickness="{TemplateBinding BorderThickness}"
-					        CornerRadius="{TemplateBinding CornerRadius}"
-					        Padding="{TemplateBinding Padding}">
-						<ContentPresenter Content="{TemplateBinding Content}"
-						                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-						                  VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.pill-action-btn:pointerover">
-			<Setter Property="Background" Value="#1F2433"/>
-			<Setter Property="BorderBrush" Value="#48FFFFFF"/>
-		</Style>
-		<Style Selector="Button.pill-action-btn:pressed">
-			<Setter Property="RenderTransform" Value="scale(0.98)"/>
-		</Style>
-
-		<Style Selector="Button.icon-save-btn">
-			<Setter Property="Width" Value="44"/>
-			<Setter Property="Height" Value="40"/>
-			<Setter Property="Background" Value="#FFFFFF"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="Background" Duration="0:0:0.16"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}" CornerRadius="12" Padding="0">
-						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.icon-save-btn:pointerover">
-			<Setter Property="Background" Value="#D4D4D8"/>
-		</Style>
-
-		<Style Selector="Button.mini-trash-btn">
-			<Setter Property="Background" Value="Transparent"/>
-			<Setter Property="Width" Value="26"/>
-			<Setter Property="Height" Value="26"/>
-			<Setter Property="CornerRadius" Value="6"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="Background" Duration="0:0:0.16"/>
-				</Transitions>
-			</Setter>
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
-						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
-		<Style Selector="Button.mini-trash-btn:pointerover">
-			<Setter Property="Background" Value="#1FFFFFFF"/>
-		</Style>
-
-		<Style Selector="TextBox.modern-input">
-			<Setter Property="Background" Value="#131620"/>
-			<Setter Property="Foreground" Value="#FFFFFF"/>
-			<Setter Property="BorderBrush" Value="#242838"/>
-			<Setter Property="BorderThickness" Value="1"/>
-			<Setter Property="CornerRadius" Value="12"/>
-			<Setter Property="Padding" Value="14,11"/>
-		</Style>
-		<Style Selector="TextBox.modern-input /template/ Border#PART_BorderElement">
-			<Setter Property="Transitions">
-				<Transitions>
-					<BrushTransition Property="BorderBrush" Duration="0:0:0.18"/>
-					<BrushTransition Property="Background" Duration="0:0:0.18"/>
-				</Transitions>
-			</Setter>
-		</Style>
-		<Style Selector="TextBox.modern-input:pointerover /template/ Border#PART_BorderElement">
-			<Setter Property="Background" Value="#171B27"/>
-			<Setter Property="BorderBrush" Value="#3A4056"/>
-		</Style>
-		<Style Selector="TextBox.modern-input:focus /template/ Border#PART_BorderElement">
-			<Setter Property="Background" Value="#1A1E2B"/>
-			<Setter Property="BorderBrush" Value="#65FFFFFF"/>
-		</Style>
-	</Application.Styles>
+        <Style Selector="Panel.modal-overlay">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Panel.modal-overlay.open">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="IsHitTestVisible" Value="True"/>
+        </Style>
+        <Style Selector="Panel.modal-overlay Border.modal-card">
+            <Setter Property="RenderTransform" Value="scale(0.92)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.22"/>
+                    <ThicknessTransition Property="BorderThickness" Duration="0:0:0.20"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Panel.modal-overlay.open Border.modal-card">
+            <Setter Property="RenderTransform" Value="scale(1.0)"/>
+        </Style>
+        <Style Selector="Border.glass-card">
+            <Setter Property="Background" Value="{DynamicResource CardGradientBg}"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderCardBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.24" Easing="CubicEaseOut"/>
+                    <BrushTransition Property="Background" Duration="0:0:0.24" Easing="CubicEaseOut"/>
+                    <ThicknessTransition Property="BorderThickness" Duration="0:0:0.20" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.glass-card:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderCardHoverBrush}"/>
+        </Style>
+        <Style Selector="CheckBox.mc-check">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent">
+                        <Border Name="Box" Width="18" Height="18" CornerRadius="2"
+                                Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1.5">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16"/>
+                                    <BrushTransition Property="Background" Duration="0:0:0.16"/>
+                                </Transitions>
+                            </Border.Transitions>
+                            <PathIcon Name="CheckMark"
+                                      Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"
+                                      Width="11" Height="11" Foreground="{DynamicResource TextOnAccentBrush}" IsVisible="False"/>
+                        </Border>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          VerticalAlignment="Center"/>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="CheckBox.mc-check:pointerover /template/ Border#Box">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderCheckboxHoverBrush}"/>
+        </Style>
+        <Style Selector="CheckBox.mc-check:checked /template/ Border#Box">
+            <Setter Property="Background" Value="{DynamicResource AccentPrimaryStart}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryStart}"/>
+        </Style>
+        <Style Selector="CheckBox.mc-check:checked /template/ PathIcon#CheckMark">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <Style Selector="Button.stepped-play-btn">
+            <Setter Property="Width" Value="250"/>
+            <Setter Property="Height" Value="54"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="Opacity" Value="1.0"/>
+            <Setter Property="RenderTransform" Value="scale(1.0)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.16"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Width="250" Height="54">
+                        <Path Data="{DynamicResource SteppedButtonShape}" Fill="#000000" Stretch="Fill"/>
+                        <Path Data="{DynamicResource SteppedButtonShape}" Margin="2.5" Stretch="Fill">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                    <GradientStop Color="{DynamicResource AccentPrimaryStart}" Offset="0.0"/>
+                                    <GradientStop Color="{DynamicResource AccentPrimaryMid}" Offset="0.5"/>
+                                    <GradientStop Color="{DynamicResource AccentPrimaryEnd}" Offset="1.0"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <Path Data="{DynamicResource SteppedButtonShape}" Margin="4,4,4,26" Opacity="0.16" Fill="#FFFFFF" Stretch="Fill"/>
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.stepped-play-btn:pointerover">
+            <Setter Property="Opacity" Value="0.88"/>
+        </Style>
+        <Style Selector="Button.stepped-play-btn:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.97)"/>
+        </Style>
+        <Style Selector="Button.stepped-play-btn:disabled">
+            <Setter Property="Opacity" Value="0.5"/>
+            <Setter Property="Cursor" Value="Arrow"/>
+        </Style>
+        <Style Selector="Button.header-icon-btn">
+            <Setter Property="Background" Value="{DynamicResource AccentHeaderBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentHeaderBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="20"/>
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.18"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.18"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.header-icon-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AccentHeaderBgHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentHeaderBorderHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.sliding-tab-btn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="104"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.18"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.sliding-tab-btn:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Button.sliding-tab-btn.active">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.nav-tab-btn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.16"/>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.16"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.nav-tab-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AccentHeaderBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Button.nav-tab-btn.active">
+            <Setter Property="Background" Value="{DynamicResource AccentTabPillBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.ghost-corner-btn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Opacity" Value="0.42"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.ghost-corner-btn:pointerover">
+            <Setter Property="Opacity" Value="0.92"/>
+        </Style>
+        <Style Selector="Button.pill-action-btn">
+            <Setter Property="Background" Value="{DynamicResource BtnPillBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BtnPillBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="RenderTransform" Value="scale(1.0)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.18"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.18"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.10" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.pill-action-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BtnPillBgHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BtnPillBorderHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.pill-action-btn:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.98)"/>
+        </Style>
+        <Style Selector="Button.icon-save-btn">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Background" Value="{DynamicResource BtnIconSaveBgBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.16"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="12" Padding="0">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.icon-save-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BtnIconSaveBgHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.mini-trash-btn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.16"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.mini-trash-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BtnTrashBgHoverBrush}"/>
+        </Style>
+        <Style Selector="TextBox.modern-input">
+            <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="14,11"/>
+        </Style>
+        <Style Selector="TextBox.modern-input /template/ Border#PART_BorderElement">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.18"/>
+                    <BrushTransition Property="Background" Duration="0:0:0.18"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="TextBox.modern-input:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
+        </Style>
+        <Style Selector="TextBox.modern-input:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="{DynamicResource BgCardPressedBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+        </Style>
+    </Application.Styles>
 </Application>

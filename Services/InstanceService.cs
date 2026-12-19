@@ -163,8 +163,9 @@ public sealed class InstanceService : IInstanceService
                     return existing;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "EnsureDefaultOfficialInstance:DeserializeExisting");
             }
         }
 
@@ -455,8 +456,9 @@ public sealed class InstanceService : IInstanceService
                 instance.InstalledManagedMods["skins"] = versionInfo.FileName;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "EnsureLegacyCustomSkinLoaderAsync:DownloadCSL");
         }
     }
 
@@ -690,8 +692,9 @@ public sealed class InstanceService : IInstanceService
                 long size = GetDirectorySize(dir);
                 result.Add(new LocalWorldEntry(info.Name, info.FullName, size, info.LastWriteTime));
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "GetInstalledWorlds:Enumerate");
             }
         }
 
@@ -747,8 +750,9 @@ public sealed class InstanceService : IInstanceService
                     return notice + string.Join(Environment.NewLine, tail);
                 });
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "ReadLatestLogAsync:ReadFile");
             }
         }
 
@@ -876,11 +880,13 @@ public sealed class InstanceService : IInstanceService
         {
             foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
             {
-                try { total += new FileInfo(file).Length; } catch { }
+                try { total += new FileInfo(file).Length; }
+                catch (Exception ex) { Log.Catch(ex, "GetDirectorySize:FileInfo"); }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "GetDirectorySize:Enumerate");
         }
         return total;
     }

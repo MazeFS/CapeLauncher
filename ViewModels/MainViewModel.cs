@@ -247,8 +247,9 @@ public sealed partial class MainViewModel : ViewModelBase
             MaxSystemRamMb = Math.Clamp((totalMb - 1024) / 512 * 512, 2048, 16384);
             AllocatedRamMb = totalMb <= 4096 ? 2048 : totalMb <= 8192 ? 3072 : 4096;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InitSystemRamBounds");
             MaxSystemRamMb = 8192;
             AllocatedRamMb = 3072;
         }
@@ -685,8 +686,9 @@ public sealed partial class MainViewModel : ViewModelBase
             else
                 Process.Start(new ProcessStartInfo { FileName = "xdg-open", ArgumentList = { url }, UseShellExecute = false });
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "OpenUrl");
         }
     }
 
@@ -1451,8 +1453,9 @@ del ""%~f0""
             if (!updated) lines.Add($"resourcePacks:{packEntry}");
             File.WriteAllLines(optionsPath, lines, new UTF8Encoding(false));
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "MainViewModel:WriteResourcePackOptions");
         }
     }
 
@@ -1500,8 +1503,9 @@ del ""%~f0""
                     HasCompletedTutorial = tut.GetBoolean();
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "MainViewModel:LoadSettings");
         }
     }
 
@@ -1526,8 +1530,9 @@ del ""%~f0""
             File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
             File.Move(tmpPath, _versionsFilePath, overwrite: true);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "MainViewModel:SaveInstalledVersions");
         }
     }
 
@@ -1551,8 +1556,9 @@ del ""%~f0""
             File.Move(tmpPath, _settingsFilePath, overwrite: true);
             SaveInstalledVersions();
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "MainViewModel:SaveSettings");
         }
     }
 

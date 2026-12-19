@@ -141,8 +141,9 @@ public sealed class AuthService : IAuthService
 
             return cached;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "TryRestoreSessionAsync");
             return cached;
         }
     }
@@ -416,8 +417,9 @@ public sealed class AuthService : IAuthService
                 return DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= expProp.GetInt64();
             return false;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "IsJwtExpired");
             return true;
         }
     }
@@ -465,7 +467,8 @@ public sealed class AuthService : IAuthService
         string fallbackKeyPath = Path.Combine(sessionDir, "session.key");
         if (File.Exists(fallbackKeyPath))
         {
-            try { return File.ReadAllBytes(fallbackKeyPath); } catch { }
+            try { return File.ReadAllBytes(fallbackKeyPath); }
+            catch (Exception ex) { Log.Catch(ex, "GetOrCreateFallbackKey:ReadExisting"); }
         }
 
         byte[] newKey = RandomNumberGenerator.GetBytes(32);
@@ -476,7 +479,10 @@ public sealed class AuthService : IAuthService
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(fallbackKeyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "GetOrCreateFallbackKey:WriteNew");
+        }
         return newKey;
     }
 
@@ -548,8 +554,9 @@ public sealed class AuthService : IAuthService
                 using var aes = new AesGcm(key, 16);
                 aes.Decrypt(nonce, cipherBytes, tag, plainBytes);
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "LoadEncryptedSession:DecryptFallback");
                 // Fallback to old device-only key for backward compatibility
                 using var aesOld = new AesGcm(DeriveDeviceKey(), 16);
                 aesOld.Decrypt(nonce, cipherBytes, tag, plainBytes);

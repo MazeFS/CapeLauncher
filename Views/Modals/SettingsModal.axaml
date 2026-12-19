@@ -4,84 +4,107 @@
              x:Class="CapeLandLauncher.Views.Modals.SettingsModal"
              x:DataType="modals:SettingsViewModel">
 
-	<Border Classes="modal-card"
-	        Background="#F50E1017"
-	        BorderBrush="#222636"
-	        BorderThickness="1"
-	        CornerRadius="22"
-	        Width="460"
-	        Padding="24">
-		<StackPanel Spacing="14">
+    <Border Classes="modal-card"
+            Background="{DynamicResource BgModalBrush}"
+            BorderBrush="{DynamicResource BorderDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="22"
+            Width="460"
+            Padding="24">
+        <StackPanel Spacing="14">
 
-			<Grid ColumnDefinitions="*, Auto">
-				<TextBlock Grid.Column="0" Text="НАСТРОЙКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="#FFFFFF" FontSize="22" VerticalAlignment="Center"/>
-				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
-					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="#FFFFFF"/>
-				</Button>
-			</Grid>
+            <Grid ColumnDefinitions="*, Auto">
+                <TextBlock Grid.Column="0" Text="НАСТРОЙКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="22" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+                    <PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                </Button>
+            </Grid>
 
-			<Grid ColumnDefinitions="*, *">
-				<Button Grid.Column="0" Command="{Binding OpenRootFolderCommand}" Classes="pill-action-btn" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-					<StackPanel Orientation="Horizontal" Spacing="8">
-						<PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" Width="14" Height="14" Foreground="#FFFFFF"/>
-						<TextBlock Text="Папка лаунчера" FontSize="12" FontWeight="SemiBold"/>
-					</StackPanel>
-				</Button>
+            <Grid ColumnDefinitions="*, *">
+                <Button Grid.Column="0" Command="{Binding OpenRootFolderCommand}" Classes="pill-action-btn" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" Width="14" Height="14" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Папка лаунчера" FontSize="12" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
 
-				<Button Grid.Column="1" Command="{Binding OpenIconsFolderCommand}" Classes="pill-action-btn" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-					<StackPanel Orientation="Horizontal" Spacing="8">
-						<PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" Width="14" Height="14" Foreground="#FFFFFF"/>
-						<TextBlock Text="Папка иконок" FontSize="12" FontWeight="SemiBold"/>
-					</StackPanel>
-				</Button>
-			</Grid>
+                <Button Grid.Column="1" Command="{Binding OpenIconsFolderCommand}" Classes="pill-action-btn" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" Width="14" Height="14" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Папка иконок" FontSize="12" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
 
-			<Border Background="#131620" CornerRadius="14" Padding="14">
-				<StackPanel Spacing="10">
-					<TextBlock Text="СИСТЕМА И ИНТЕРФЕЙС" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+            <Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="СИСТЕМА И ИНТЕРФЕЙС" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
 
-					<Grid ColumnDefinitions="*, Auto">
-						<TextBlock Grid.Column="0" Text="Закрывать лаунчер при старте игры" FontSize="12.5" Foreground="#E4E4E7" VerticalAlignment="Center"/>
-						<ToggleSwitch Grid.Column="1" IsChecked="{Binding CloseAfterLaunch, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center"/>
-					</Grid>
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Grid.Column="0" Text="Закрывать лаунчер при старте игры" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloseAfterLaunch, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                    </Grid>
 
-					<StackPanel Spacing="2">
-						<Grid ColumnDefinitions="*, Auto">
-							<TextBlock Grid.Column="0" Text="Память по умолчанию (RAM)" FontSize="12.5" Foreground="#E4E4E7"/>
-							<TextBlock Grid.Column="1" Text="{Binding AllocatedRamMb, StringFormat='{}{0} МБ'}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"/>
-						</Grid>
-						<Slider Minimum="1024" Maximum="{Binding MaxSystemRamMb}" TickFrequency="512" IsSnapToTickEnabled="True" Value="{Binding AllocatedRamMb, Mode=TwoWay}"/>
-					</StackPanel>
+                    <StackPanel Spacing="2">
+                        <Grid ColumnDefinitions="*, Auto">
+                            <TextBlock Grid.Column="0" Text="Память по умолчанию (RAM)" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding AllocatedRamMb, StringFormat='{}{0} МБ'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        </Grid>
+                        <Slider Minimum="1024" Maximum="{Binding MaxSystemRamMb}" TickFrequency="512" IsSnapToTickEnabled="True" Value="{Binding AllocatedRamMb, Mode=TwoWay}"/>
+                    </StackPanel>
 
-					<StackPanel Spacing="2">
-						<Grid ColumnDefinitions="*, Auto">
-							<TextBlock Grid.Column="0" Text="Масштаб интерфейса" FontSize="12.5" Foreground="#E4E4E7"/>
-							<TextBlock Grid.Column="1" Text="{Binding UserZoomScale, StringFormat='{}{0:0.00}x'}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"/>
-						</Grid>
-						<Slider Minimum="0.75" Maximum="1.45" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding UserZoomScale, Mode=TwoWay}"/>
-					</StackPanel>
-				</StackPanel>
-			</Border>
+                    <StackPanel Spacing="2">
+                        <Grid ColumnDefinitions="*, Auto">
+                            <TextBlock Grid.Column="0" Text="Масштаб интерфейса" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding UserZoomScale, StringFormat='{}{0:0.00}x'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        </Grid>
+                        <Slider Minimum="0.75" Maximum="1.45" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding UserZoomScale, Mode=TwoWay}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-			<Border Background="#131620" CornerRadius="14" Padding="14">
-				<StackPanel Spacing="8">
-					<TextBlock Text="ОБСЛУЖИВАНИЕ" FontFamily="{StaticResource MinecraftFont}" Foreground="#71717A" FontSize="10.5"/>
+            <Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="ТЕМА" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
 
-					<Button Command="{Binding ClearCoreCacheCommand}" IsEnabled="{Binding CanModifyFiles}" Classes="pill-action-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9">
-						<TextBlock Text="Очистить кэш ядра и библиотек (миры сохранятся)" FontSize="12" Foreground="#D4D4D8"/>
-					</Button>
+                    <StackPanel Spacing="2" Margin="0,4,0,0">
+                        <Grid ColumnDefinitions="*, Auto">
+                            <TextBlock Grid.Column="0" Text="Тема" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1"
+                                    ItemsSource="{Binding AvailableThemes}"
+                                    SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                                    Width="140"
+                                    HorizontalAlignment="Right">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-					<Button Command="{Binding ReplayTutorialCommand}" Classes="pill-action-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9">
-						<TextBlock Text="Показать обучение заново" FontSize="12" Foreground="#D4D4D8"/>
-					</Button>
-				</StackPanel>
-			</Border>
+            <Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="ОБСЛУЖИВАНИЕ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
 
-			<TextBlock Text="{Binding StatusMessage}"
-			           Foreground="{Binding StatusColor}"
-			           FontSize="11.5"
-			           TextWrapping="Wrap"
-			           IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-		</StackPanel>
-	</Border>
+                    <Button Command="{Binding ClearCoreCacheCommand}" IsEnabled="{Binding CanModifyFiles}" Classes="pill-action-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9">
+                        <TextBlock Text="Очистить кэш ядра и библиотек (миры сохранятся)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </Button>
+
+                    <Button Command="{Binding ReplayTutorialCommand}" Classes="pill-action-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9">
+                        <TextBlock Text="Показать обучение заново" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="{Binding StatusMessage}"
+                       Foreground="{Binding StatusColor}"
+                       FontSize="11.5"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+    </Border>
 </UserControl>

@@ -360,8 +360,9 @@ public sealed class ModrinthService : IModrinthService
             byte[] hash = SHA1.HashData(fs);
             return string.Equals(Convert.ToHexString(hash), expectedSha1, StringComparison.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "ModrinthService:VerifySha1");
             return false;
         }
     }

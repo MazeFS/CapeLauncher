@@ -186,8 +186,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             else
                 Process.Start(new ProcessStartInfo { FileName = "xdg-open", ArgumentList = { url }, UseShellExecute = false });
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "WardrobeViewModel:OpenSiteCatalog");
         }
     }
 
@@ -241,8 +242,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "WardrobeViewModel:LoadCategory");
             EmptyStateMessage = "Не удалось подключиться к каталогу capeland.ru.";
         }
         finally
@@ -286,8 +288,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
             InspectTrigger++;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "WardrobeViewModel:PreviewItem");
         }
     }
 

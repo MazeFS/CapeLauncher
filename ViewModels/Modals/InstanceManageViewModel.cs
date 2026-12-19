@@ -345,8 +345,10 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:LoadIcon");
+            next?.Dispose();
             next = null;
         }
 
@@ -404,8 +406,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             StatusMessage = "Иконка сохранена в общую папку icons.";
             StatusColor = "#E4E4E7";
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:SetCustomIcon");
             StatusMessage = "Не удалось установить выбранную иконку.";
             StatusColor = "#F87171";
         }
@@ -499,8 +502,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:LoadLoaderVersions");
         }
         finally
         {
@@ -662,8 +666,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(mapPath, Encoding.UTF8))
                    ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:LoadInstalledMap");
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
     }
@@ -677,8 +682,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             string mapPath = Path.Combine(instanceDir, "modrinth_installed.json");
             File.WriteAllText(mapPath, JsonSerializer.Serialize(map), new UTF8Encoding(false));
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:SaveInstalledEntry");
         }
     }
 
@@ -764,8 +770,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             _hasMoreResults = vms.Count >= PageSize;
             _ = LoadModrinthThumbnailsAsync(vms, ct);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:LoadMoreModrinth");
         }
         finally
         {
@@ -817,8 +824,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                     bmp.Dispose();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Catch(ex, "InstanceManageViewModel:LoadModrinthThumbnails");
             }
             finally
             {
@@ -909,8 +917,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             string content = await _main.InstanceService.ReadLatestLogAsync(Instance, maxLines: 300);
             await Dispatcher.UIThread.InvokeAsync(() => LogContent = content);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "InstanceManageViewModel:LoadLogs");
             LogContent = "Не удалось прочитать файл лога.";
         }
         finally
