@@ -440,13 +440,14 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         var tasks = items.Select(async item =>
         {
             await gate.WaitAsync(ct);
+            Bitmap? bmp = null;
             try
             {
                 ct.ThrowIfCancellationRequested();
                 byte[]? skinBytes = await FetchTextureBytesAsync(item.TextureUrl, ct);
                 if (skinBytes == null) return;
 
-                Bitmap? bmp = RenderSkinHeadThumbnail(skinBytes);
+                bmp = RenderSkinHeadThumbnail(skinBytes);
                 if (bmp != null && !ct.IsCancellationRequested)
                 {
                     await Dispatcher.UIThread.InvokeAsync(() => item.Thumbnail = bmp);
@@ -456,8 +457,15 @@ public sealed partial class WardrobeViewModel : ViewModelBase
                     bmp?.Dispose();
                 }
             }
-            catch
+            catch (OperationCanceledException)
             {
+                bmp?.Dispose();
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "LoadThumbnailsAsync:Item");
+                bmp?.Dispose();
             }
             finally
             {
@@ -465,7 +473,18 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             }
         });
 
-        await Task.WhenAll(tasks);
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on cancellation
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "LoadThumbnailsAsync:WhenAll");
+        }
     }
 
     private async Task<byte[]?> FetchTextureBytesAsync(string url, CancellationToken ct)
@@ -511,8 +530,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             using var stream = encoded.AsStream();
             return new Bitmap(stream);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "RenderSkinHeadThumbnail");
             return null;
         }
     }

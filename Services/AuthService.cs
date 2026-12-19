@@ -272,9 +272,9 @@ public sealed class AuthService : IAuthService
 
     public async Task<Bitmap?> FetchPlayerHeadBitmapAsync(string username)
     {
+        string url = $"{BaseApiUrl}/skins/{Uri.EscapeDataString(username.Trim().ToLowerInvariant())}.png";
         try
         {
-            string url = $"{BaseApiUrl}/skins/{Uri.EscapeDataString(username.Trim().ToLowerInvariant())}.png";
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             byte[] pngBytes = await _httpClient.GetByteArrayAsync(url, cts.Token);
 
@@ -299,8 +299,9 @@ public sealed class AuthService : IAuthService
             using var stream = encoded.AsStream();
             return new Bitmap(stream);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Catch(ex, "FetchPlayerHeadBitmapAsync");
             return null;
         }
     }

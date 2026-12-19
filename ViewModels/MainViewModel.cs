@@ -651,6 +651,17 @@ public sealed partial class MainViewModel : ViewModelBase
         PasswordInput = string.Empty;
         IsPasswordVisible = false;
         AuthError = string.Empty;
+
+        // Dispose Bitmaps to prevent leaks
+        NewsBannerBitmap?.Dispose();
+        NewsBannerBitmap = null;
+        HasNewsBanner = false;
+
+        foreach (var head in OnlinePlayerHeads)
+            head.Dispose();
+        OnlinePlayerHeads.Clear();
+        HasOnlineHeads = false;
+
         SwitchTab(NavigationTab.Home);
     }
 
@@ -1674,6 +1685,15 @@ del ""%~f0""
     {
         _shutdownCts.Cancel();
         _shutdownCts.Dispose();
+
+        // Dispose all Bitmaps to prevent leaks
+        NewsBannerBitmap?.Dispose();
+        NewsBannerBitmap = null;
+
+        foreach (var head in OnlinePlayerHeads)
+            head.Dispose();
+        OnlinePlayerHeads.Clear();
+
         base.Dispose();
     }
 }
