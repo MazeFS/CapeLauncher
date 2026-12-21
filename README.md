@@ -1,183 +1,48 @@
- <div align="center">
+<div align="center">
 
-<img src="Assets/logo.png" alt="CapeLand Launcher" width="130" />
+<img src="Assets/logo.png" alt="CapeLand Launcher" width="110" />
 
 # CapeLand Launcher
 
-Кроссплатформенный лаунчер Minecraft с полноценным управлением игровыми сборками, интеграцией Modrinth, 3D-гардеробом скинов и изолированными профилями.
+Кроссплатформенный лаунчер Minecraft с изолированными сборками, Modrinth, 3D-гардеробом и красивым UI.
 
 <br />
 
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![Avalonia UI](https://img.shields.io/badge/Avalonia_UI-11.1-8B44AC?style=for-the-badge)](https://avaloniaui.net/)
-[![Cross-platform](https://img.shields.io/badge/Cross--platform-Windows%20%7C%20Linux%20%7C%20macOS-237A57?style=for-the-badge)](#-кроссплатформенность)
-[![Website](https://img.shields.io/badge/Website-capeland.ru-0D0F16?style=for-the-badge)](https://capeland.ru)
-
-<br />
-
-[Возможности](#-возможности) · [Технологии](#-технологический-стек) · [Установка](#-установка-и-запуск) · [Платформы](#-поддерживаемые-платформы)
+[![.NET 8](https://img.shields.io/badge/.NET-8.0-1F2430?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Avalonia UI](https://img.shields.io/badge/Avalonia_UI-11.1-1F2430?style=for-the-badge)](https://avaloniaui.net/)
+[![Platform](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1F2430?style=for-the-badge)](#-платформы)
+[![Website](https://img.shields.io/badge/capeland.ru-090A0E?style=for-the-badge)](https://capeland.ru)
 
 </div>
 
 ---
 
-## 🖥️ О проекте
+## ✦ Возможности
 
-**CapeLand Launcher** — это не просто инструмент для запуска Minecraft, а единое пространство для управления игровым опытом.
-
-Создавай отдельные сборки, устанавливай модификации, управляй ресурс-паками и шейдерами, следи за игровой статистикой и настраивай внешний вид персонажа в интерактивном 3D-гардеробе.
-
-Всё это — в одном приложении, с современным интерфейсом и поддержкой Windows, Linux и macOS.
-
----
-
-## ✨ Возможности
-
-### 📦 Менеджер игровых сборок
-
-Полный контроль над твоими Minecraft-инстансами.
-
-- Создание и управление независимыми игровыми профилями.
-- Поддержка загрузчиков **Vanilla, Fabric, Quilt, NeoForge и Forge**.
-- Изоляция модов, миров и конфигураций между сборками.
-- Общие библиотеки и игровые ассеты для более рационального использования дискового пространства.
-- Возможность держать несколько сборок с разными версиями Minecraft и наборами модификаций.
-
-### 🌐 Каталог модификаций Modrinth
-
-Всё необходимое для кастомизации игры — прямо внутри лаунчера.
-
-- Интеграция с каталогом **Modrinth**.
-- Быстрый поиск модификаций.
-- Постраничная загрузка с бесконечной лентой результатов.
-- Установка модов, шейдеров и ресурс-паков в один клик.
-- Автоматическое разрешение зависимостей при установке.
-
-### 🧍 3D-гардероб скинов
-
-Не просто картинка скина, а интерактивный просмотр персонажа.
-
-- Каталог скинов с сайта [capeland.ru](https://capeland.ru).
-- Живой 3D-предпросмотр персонажа.
-- Анимации персонажа и режим осмотра.
-- Динамическое освещение.
-- Поворот и слежение головы за курсором.
-
-### 📊 Статистика игровых сборок
-
-Следи за своей игровой активностью отдельно для каждого профиля.
-
-- Учёт проведённого в игре времени.
-- Подсчёт убитых мобов.
-- Статистика поставленных блоков.
-- Статистика сломанных блоков.
-
-### 🔐 Аккаунт и безопасность
-
-Единая система авторизации и защищённое хранение локальной сессии.
-
-- Авторизация через JWT.
-- Интеграция с аккаунтом сайта [capeland.ru](https://capeland.ru).
-- Локальное шифрование сессий с использованием **AES-GCM**.
-
-### 🖥️ Кроссплатформенность
-
-Один лаунчер — несколько операционных систем.
-
-- **Windows x64**
-- **Linux x64**
-- **macOS x64**
-- **macOS Apple Silicon**
-
-Автоматический подбор Java и нативных библиотек LWJGL для соответствующей платформы.
+- **◈ Изолированные сборки** — поддержка `Vanilla`, `Fabric`, `Quilt`, `NeoForge` и `Forge` (от классики до свежих снапшотов). Моды, миры и конфиги разделены по профилям, а ассеты и библиотеки вынесены в общий кэш `shared/`.
+- **◈ Встроенный Modrinth** — поиск модов, шейдеров и ресурс-паков прямо в профиле, автоматическая установка зависимостей, проверка SHA-1 и управление локальными `.jar`.
+- **◈ 3D-гардероб и единый аккаунт** — собственный 3D-рендерер на `SkiaSharp` (`Classic`/`Slim`, второй слой, плащи, анимации, слежение за курсором), каталог скинов `capeland.ru` с лайками и мгновенной примеркой, а также автоустановка `capeland-skins` или `CustomSkinLoader` под любую версию игры.
+- **◈UI и темы** — кастомные SKSL шейдеры, тёмная и светлая монохромные темы, масштабирование интерфейса.
+- **◈ Надёжность и безопасность** — JWT-авторизация, шифрование локальной сессии (`AES-GCM`), защита от ZipSlip/TarSlip, автоподбор Java (`Adoptium` / `Azul Zulu`), зеркала загрузки и статистика миров.
 
 ---
 
-## 🧰 Технологический стек
+## ▪ Стек
 
 | Область | Технологии |
 |:--|:--|
-| Платформа | .NET 8 (`net8.0`) |
-| Интерфейс | Avalonia UI 11.1 |
-| Оформление | Fluent Theme |
-| Навигация | PageSlide |
-| Markdown | Markdown.Avalonia |
-| Архитектура | MVVM |
-| MVVM-инструменты | CommunityToolkit.Mvvm |
-| 3D-рендеринг | SkiaSharp |
-| Minecraft | Кастомный `MinecraftLauncherService` |
-| Авторизация | JWT |
-| Шифрование | AES-GCM |
-| Игровые библиотеки | LWJGL |
-
-### Архитектурные особенности
-
-**MVVM** — разделение интерфейса и логики приложения.
-
-**Skin3DControl** — собственный оптимизированный контрол для отрисовки трёхмерного персонажа с использованием SkiaSharp.
-
-**MinecraftLauncherService** — кастомный мультиверсионный сервис запуска Minecraft с поддержкой JSON-цепочек аргументов.
+| Платформа | .NET 8 (`net8.0`), C# 12 |
+| Интерфейс | Avalonia UI 11.1, Fluent Theme, Markdown.Avalonia |
+| Архитектура | MVVM (`CommunityToolkit.Mvvm`), DI |
+| Графика и шейдеры | SkiaSharp (`SKSurface`, `SKRuntimeEffect` SKSL) |
+| Сеть и защита | `SocketsHttpHandler`, `AesGcm`, JWT, SHA-1 |
 
 ---
 
-## 🚀 Установка и запуск
-
-### Требования
-
-Перед началом работы установи:
-
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Git
-
-### Клонирование репозитория
+## ▲ Установка и запуск
 
 ```bash
 git clone https://github.com/MazeFS/CapeLauncher.git
-```
-
-
-### Запуск в режиме разработки
-
-```bash
+cd CapeLauncher
 dotnet restore
 dotnet run
-```
-
-### Сборка проекта
-
-```bash
-dotnet build -c Release
-```
-
----
-
-## 🌍 Поддерживаемые платформы
-
-| Операционная система | Архитектура |
-|:--|:--|
-| Windows | x64 |
-| Linux | x64 |
-| macOS | x64 |
-| macOS | Apple Silicon |
-
----
-
-## 🌐 Ссылки
-
-<div align="center">
-
-**CapeLand — больше возможностей для твоего Minecraft.**
-
-[![Website](https://img.shields.io/badge/Официальный_сайт-capeland.ru-5865F2?style=for-the-badge)](https://capeland.ru)
-
-</div>
-
----
-
-<div align="center">
-
-Сделано с ❤️ для сообщества Minecraft.
-
-**CapeLand Launcher**
-
-</div>
