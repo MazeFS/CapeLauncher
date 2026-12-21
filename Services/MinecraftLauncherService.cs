@@ -72,7 +72,6 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         onProgress?.Invoke("Поиск Java...", 10);
         string javaPath = await Task.Run(() => FindJavaPath(request.RequiredJavaMajor), cancellationToken);
 
-        await Task.Run(() => CleanUpOldFabricCache(gameDir), cancellationToken);
 
         string librariesPath = Path.Combine(_sharedPath, "libraries");
         string versionsPath = Path.Combine(_sharedPath, "versions");
@@ -1100,10 +1099,10 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                             if (!File.Exists(targetPath) || new FileInfo(targetPath).Length == 0)
                             {
                                 AddCandidateUrls(missingArtifacts, targetPath,
-                                    "https://bmclapi2.bangbang93.com/maven/" + relPath,
                                     baseRepo + relPath,
+                                    "https://libraries.minecraft.net/" + relPath,
                                     "https://repo1.maven.org/maven2/" + relPath,
-                                    "https://libraries.minecraft.net/" + relPath);
+                                    "https://bmclapi2.bangbang93.com/maven/" + relPath);
                             }
                         }
                     }
@@ -1149,9 +1148,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
                 string relUrlPath = $"org/lwjgl/{moduleName}/{version}/{expectedNativeFileName}";
                 AddCandidateUrls(missingArtifacts, expectedNativePath,
-                    "https://bmclapi2.bangbang93.com/maven/" + relUrlPath,
                     "https://libraries.minecraft.net/" + relUrlPath,
-                    "https://repo1.maven.org/maven2/" + relUrlPath);
+                    "https://repo1.maven.org/maven2/" + relUrlPath,
+                    "https://bmclapi2.bangbang93.com/maven/" + relUrlPath);
             }
         }
     }
@@ -1180,9 +1179,8 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
         string cleanRel = relPath.TrimStart('/');
         AddCandidateUrls(missingArtifacts, targetPath,
-            "https://bmclapi2.bangbang93.com/maven/" + cleanRel,
-            url,
-            "https://repo1.maven.org/maven2/" + cleanRel);
+            "https://repo1.maven.org/maven2/" + cleanRel,
+            "https://bmclapi2.bangbang93.com/maven/" + cleanRel);
     }
 
     private static void AddCandidateUrls(Dictionary<string, List<string>> map, string targetPath, params string[] urls)

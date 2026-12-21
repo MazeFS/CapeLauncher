@@ -16,6 +16,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly MainViewModel _main;
     private readonly IGamePathService _gamePathService;
     private readonly IThemeService _themeService;
+    private bool _isInitializing = true;
 
     public int MaxSystemRamMb => _main.MaxSystemRamMb;
     public bool CanModifyFiles => !_main.IsBusy;
@@ -45,11 +46,30 @@ public sealed partial class SettingsViewModel : ViewModelBase
                          ?? themeService.AvailableThemes.FirstOrDefault();
 
         themeService.ThemeChanged += OnThemeChanged;
+        _isInitializing = false;
+    }
+
+    partial void OnAllocatedRamMbChanged(int value)
+    {
+        if (_isInitializing) return;
+        _main.AllocatedRamMb = Math.Clamp(value, 1024, MaxSystemRamMb);
+    }
+
+    partial void OnCloseAfterLaunchChanged(bool value)
+    {
+        if (_isInitializing) return;
+        _main.CloseAfterLaunch = value;
+    }
+
+    partial void OnUserZoomScaleChanged(double value)
+    {
+        if (_isInitializing) return;
+        _main.UserZoomScale = Math.Clamp(value, 0.75, 1.45);
     }
 
     partial void OnSelectedThemeChanged(ThemeInfo? value)
     {
-        if (value == null) return;
+        if (_isInitializing || value == null) return;
         if (!string.Equals(value.Id, _themeService.CurrentThemeId, StringComparison.Ordinal))
             _themeService.SetTheme(value.Id);
     }
@@ -91,7 +111,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private void ReplayTutorial()
     {
         _main.CloseActiveModal();
-        _main.SwitchTab(Models.NavigationTab.Home);
+        _main.SwitchTab(NavigationTab.Home);
         _main.HomePage.OpenTutorialCommand.Execute(null);
     }
 
@@ -111,8 +131,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         if (!Directory.Exists(targetDir)) return;
 
-        // Use EnumerateFiles to avoid loading all paths into memory at once
-        // Limit to 10000 files as safety measure
         int fileCount = 0;
         const int MaxFiles = 10000;
         foreach (string file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))

@@ -4,12 +4,11 @@ using System.Net.Http;
 
 namespace CapeLandLauncher.Services;
 
-/// <summary>
-/// Shared HttpClient pool to avoid socket exhaustion and enable connection reuse.
-/// Use this instead of creating new HttpClient instances.
-/// </summary>
 public static class HttpClientPool
 {
+    private const string DefaultUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 CapeLandLauncher/2.0";
+
     private static readonly Lazy<HttpClient> _sharedClient = new(() =>
     {
         var handler = new SocketsHttpHandler
@@ -26,7 +25,7 @@ public static class HttpClientPool
         {
             Timeout = TimeSpan.FromSeconds(30)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(DefaultUserAgent);
         return client;
     }, true);
 
@@ -46,17 +45,11 @@ public static class HttpClientPool
         {
             Timeout = TimeSpan.FromMilliseconds(-1)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0 (downloads)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(DefaultUserAgent);
         return client;
     }, true);
 
-    /// <summary>
-    /// Shared client for general API calls (15s timeout)
-    /// </summary>
     public static HttpClient Shared => _sharedClient.Value;
 
-    /// <summary>
-    /// Shared client for long-running downloads (no timeout)
-    /// </summary>
     public static HttpClient Downloads => _longTimeoutClient.Value;
 }

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CapeLandLauncher.App"
              xmlns:local="using:CapeLandLauncher"
+             xmlns:controls="clr-namespace:CapeLandLauncher.Controls"
              RequestedThemeVariant="Dark">
 
     <Application.DataTemplates>
@@ -10,7 +11,6 @@
 
     <Application.Resources>
         <ResourceDictionary>
-            <!-- Minecraft font - must be at Application level for global access -->
             <FontFamily x:Key="MinecraftFont">avares://CapeLandLauncher/Assets/MinecraftRus.ttf#Minecraft Rus</FontFamily>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceInclude x:Key="Dark" Source="Themes/Dark.axaml" />
@@ -35,6 +35,9 @@
             <Setter Property="Opacity" Value="1"/>
             <Setter Property="IsHitTestVisible" Value="True"/>
         </Style>
+        <Style Selector="Border.modal-card">
+            <Setter Property="BoxShadow" Value="{DynamicResource ModalShadow}"/>
+        </Style>
         <Style Selector="Panel.modal-overlay Border.modal-card">
             <Setter Property="RenderTransform" Value="scale(0.92)"/>
             <Setter Property="Transitions">
@@ -48,11 +51,13 @@
         <Style Selector="Panel.modal-overlay.open Border.modal-card">
             <Setter Property="RenderTransform" Value="scale(1.0)"/>
         </Style>
+
         <Style Selector="Border.glass-card">
             <Setter Property="Background" Value="{DynamicResource CardGradientBg}"/>
             <Setter Property="CornerRadius" Value="16"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderCardBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}"/>
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="BorderBrush" Duration="0:0:0.24" Easing="CubicEaseOut"/>
@@ -64,6 +69,7 @@
         <Style Selector="Border.glass-card:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource BorderCardHoverBrush}"/>
         </Style>
+
         <Style Selector="CheckBox.mc-check">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -95,12 +101,13 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BorderCheckboxHoverBrush}"/>
         </Style>
         <Style Selector="CheckBox.mc-check:checked /template/ Border#Box">
-            <Setter Property="Background" Value="{DynamicResource AccentPrimaryStart}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryStart}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}"/>
         </Style>
         <Style Selector="CheckBox.mc-check:checked /template/ PathIcon#CheckMark">
             <Setter Property="IsVisible" Value="True"/>
         </Style>
+
         <Style Selector="Button.stepped-play-btn">
             <Setter Property="Width" Value="250"/>
             <Setter Property="Height" Value="54"/>
@@ -147,10 +154,11 @@
             <Setter Property="Opacity" Value="0.5"/>
             <Setter Property="Cursor" Value="Arrow"/>
         </Style>
+
         <Style Selector="Button.header-icon-btn">
-            <Setter Property="Background" Value="{DynamicResource AccentHeaderBgBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource LiquidGlassBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentHeaderBorderBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LiquidGlassRimBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="20"/>
             <Setter Property="Width" Value="40"/>
@@ -168,16 +176,22 @@
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{TemplateBinding CornerRadius}">
-                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BoxShadow="{DynamicResource GlassBtnShadow}"
+                            ClipToBounds="True">
+                        <Panel>
+                            <controls:LiquidGlassOverlay CornerRadius="{TemplateBinding CornerRadius}"/>
+                            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Panel>
                     </Border>
                 </ControlTemplate>
             </Setter>
         </Style>
         <Style Selector="Button.header-icon-btn:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AccentHeaderBgHoverBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentHeaderBorderHoverBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource LiquidGlassBgHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LiquidGlassRimHoverBrush}"/>
         </Style>
+
         <Style Selector="Button.sliding-tab-btn">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
@@ -207,6 +221,7 @@
         <Style Selector="Button.sliding-tab-btn.active">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
+
         <Style Selector="Button.nav-tab-btn">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
@@ -240,6 +255,7 @@
             <Setter Property="Background" Value="{DynamicResource AccentTabPillBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
+
         <Style Selector="Button.ghost-corner-btn">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -264,10 +280,11 @@
         <Style Selector="Button.ghost-corner-btn:pointerover">
             <Setter Property="Opacity" Value="0.92"/>
         </Style>
+
         <Style Selector="Button.pill-action-btn">
-            <Setter Property="Background" Value="{DynamicResource BtnPillBgBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource LiquidGlassBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BtnPillBorderBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LiquidGlassRimBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="14,10"/>
@@ -286,21 +303,28 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{TemplateBinding CornerRadius}"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter Content="{TemplateBinding Content}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="Center"/>
+                            BoxShadow="{DynamicResource GlassBtnShadow}"
+                            ClipToBounds="True">
+                        <Panel>
+                            <controls:LiquidGlassOverlay CornerRadius="{TemplateBinding CornerRadius}"/>
+                            <Border Padding="{TemplateBinding Padding}">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                        </Panel>
                     </Border>
                 </ControlTemplate>
             </Setter>
         </Style>
         <Style Selector="Button.pill-action-btn:pointerover">
-            <Setter Property="Background" Value="{DynamicResource BtnPillBgHoverBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BtnPillBorderHoverBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource LiquidGlassBgHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LiquidGlassRimHoverBrush}"/>
         </Style>
         <Style Selector="Button.pill-action-btn:pressed">
             <Setter Property="RenderTransform" Value="scale(0.98)"/>
         </Style>
+
         <Style Selector="Button.icon-save-btn">
             <Setter Property="Width" Value="44"/>
             <Setter Property="Height" Value="40"/>
@@ -322,6 +346,7 @@
         <Style Selector="Button.icon-save-btn:pointerover">
             <Setter Property="Background" Value="{DynamicResource BtnIconSaveBgHoverBrush}"/>
         </Style>
+
         <Style Selector="Button.mini-trash-btn">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Width" Value="26"/>
@@ -344,6 +369,7 @@
         <Style Selector="Button.mini-trash-btn:pointerover">
             <Setter Property="Background" Value="{DynamicResource BtnTrashBgHoverBrush}"/>
         </Style>
+
         <Style Selector="TextBox.modern-input">
             <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -367,6 +393,31 @@
         <Style Selector="TextBox.modern-input:focus /template/ Border#PART_BorderElement">
             <Setter Property="Background" Value="{DynamicResource BgCardPressedBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+        </Style>
+
+        <Style Selector="TextBlock.status-text">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.status-text.error">
+            <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}"/>
+        </Style>
+
+        <Style Selector="ToggleSwitch">
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds">
+            <Setter Property="Background" Value="{DynamicResource ToggleSwitchFillOn}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ToggleSwitchFillOn}"/>
+        </Style>
+        <Style Selector="ToggleSwitch:checked:pointerover /template/ Border#SwitchKnobBounds">
+            <Setter Property="Background" Value="{DynamicResource ToggleSwitchFillOnPointerOver}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ToggleSwitchFillOnPointerOver}"/>
+        </Style>
+        <Style Selector="ToggleSwitch:checked /template/ Ellipse#SwitchKnobOn">
+            <Setter Property="Fill" Value="{DynamicResource ToggleSwitchKnobFillOn}"/>
+        </Style>
+        <Style Selector="ToggleSwitch:checked:pointerover /template/ Ellipse#SwitchKnobOn">
+            <Setter Property="Fill" Value="{DynamicResource ToggleSwitchKnobFillOnPointerOver}"/>
         </Style>
     </Application.Styles>
 </Application>

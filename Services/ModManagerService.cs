@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO;
@@ -18,10 +19,7 @@ public sealed class ModManagerService : IModManagerService
 
     public ModManagerService()
     {
-        // Use shared download client (infinite timeout, connection pooling)
         _httpClient = HttpClientPool.Downloads;
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
     }
 
     private async Task<HttpResponseMessage> GetWithRetryAsync(
@@ -431,6 +429,7 @@ public sealed class ModManagerService : IModManagerService
             ? StringComparison.Ordinal
             : StringComparison.OrdinalIgnoreCase;
 
+        var pendingHardLinks = new List<(string DestPath, string TargetPath, UnixFileMode Mode)>();
         int extractedCount = 0;
         long lastReportTick = 0;
 
@@ -475,6 +474,32 @@ public sealed class ModManagerService : IModManagerService
                 continue;
             }
 
+            if (entry.EntryType == TarEntryType.HardLink)
+            {
+                string? resolvedHardTarget = ResolveSafeDestinationPath(
+                    entry.LinkName, targetBaseDir, targetBaseDirWithSep, targetFolderLeaf, pathComparison);
+
+                if (resolvedHardTarget != null)
+                {
+                    if (File.Exists(resolvedHardTarget))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
+                        DeleteExistingPathOrSymlink(fullDestinationPath);
+                        File.Copy(resolvedHardTarget, fullDestinationPath, overwrite: true);
+                        if (!OperatingSystem.IsWindows() && entry.Mode != UnixFileMode.None)
+                        {
+                            try { File.SetUnixFileMode(fullDestinationPath, entry.Mode); }
+                            catch (Exception ex) { Log.Catch(ex, "ExtractTarGzSafely:HardLinkMode"); }
+                        }
+                    }
+                    else
+                    {
+                        pendingHardLinks.Add((fullDestinationPath, resolvedHardTarget, entry.Mode));
+                    }
+                }
+                continue;
+            }
+
             if (entry.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
@@ -495,6 +520,19 @@ public sealed class ModManagerService : IModManagerService
                     try { File.SetUnixFileMode(fullDestinationPath, entry.Mode); }
                     catch (Exception ex) { Log.Catch(ex, "ExtractTarGzSafely:SetUnixFileMode"); }
                 }
+            }
+        }
+
+        foreach (var (destPath, targetPath, mode) in pendingHardLinks)
+        {
+            if (!File.Exists(targetPath)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+            DeleteExistingPathOrSymlink(destPath);
+            File.Copy(targetPath, destPath, overwrite: true);
+            if (!OperatingSystem.IsWindows() && mode != UnixFileMode.None)
+            {
+                try { File.SetUnixFileMode(destPath, mode); }
+                catch (Exception ex) { Log.Catch(ex, "ExtractTarGzSafely:DeferredHardLinkMode"); }
             }
         }
     }

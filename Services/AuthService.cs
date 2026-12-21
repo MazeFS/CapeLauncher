@@ -12,7 +12,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using CapeLandLauncher.Services;
 
 namespace CapeLandLauncher.Services;
 
@@ -42,11 +41,7 @@ public sealed class AuthService : IAuthService
         _cacheDir = Path.Combine(gamePath, "cache");
         _cachedSkinPath = Path.Combine(_cacheDir, "skin.png");
         _cachedCapePath = Path.Combine(_cacheDir, "cape.png");
-
-        // Use shared pool client for general API calls
         _httpClient = HttpClientPool.Shared;
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
     }
 
     public async Task<UserProfile> LoginAsync(string login, string password)
@@ -151,15 +146,28 @@ public sealed class AuthService : IAuthService
     public byte[]? LoadCachedSkinBytes() => ReadFileIfExists(_cachedSkinPath);
     public byte[]? LoadCachedCapeBytes() => ReadFileIfExists(_cachedCapePath);
 
+    public void SaveCachedSkinBytes(byte[] pngBytes)
+    {
+        if (IsValidPngBytes(pngBytes))
+            SaveToCache(_cachedSkinPath, pngBytes);
+    }
+
+    public void SaveCachedCapeBytes(byte[] pngBytes)
+    {
+        if (IsValidPngBytes(pngBytes))
+            SaveToCache(_cachedCapePath, pngBytes);
+    }
+
     public async Task<(byte[]? Skin, byte[]? Cape)> RefreshAndCacheTexturesAsync(UserProfile profile)
     {
         byte[]? skin = LoadCachedSkinBytes();
         byte[]? cape = LoadCachedCapeBytes();
 
+        string skinUrl = BuildAbsoluteUrl(profile.SkinUrl, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            byte[] downloadedSkin = await _httpClient.GetByteArrayAsync(profile.SkinUrl, cts.Token);
+            byte[] downloadedSkin = await _httpClient.GetByteArrayAsync(skinUrl, cts.Token);
             if (IsValidPngBytes(downloadedSkin))
             {
                 SaveToCache(_cachedSkinPath, downloadedSkin);
@@ -173,10 +181,11 @@ public sealed class AuthService : IAuthService
 
         if (!string.IsNullOrWhiteSpace(profile.CapeUrl))
         {
+            string capeUrl = BuildAbsoluteUrl(profile.CapeUrl, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                byte[] downloadedCape = await _httpClient.GetByteArrayAsync(profile.CapeUrl, cts.Token);
+                byte[] downloadedCape = await _httpClient.GetByteArrayAsync(capeUrl, cts.Token);
                 if (IsValidPngBytes(downloadedCape))
                 {
                     SaveToCache(_cachedCapePath, downloadedCape);
@@ -448,11 +457,15 @@ public sealed class AuthService : IAuthService
             token);
     }
 
-    private static string BuildAbsoluteUrl(string pathOrUrl, long cacheBuster)
+    public static string BuildAbsoluteUrl(string pathOrUrl, long cacheBuster)
     {
         string full = pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
             ? pathOrUrl
             : $"{BaseApiUrl}{(pathOrUrl.StartsWith('/') ? "" : "/")}{pathOrUrl}";
+
+        if (full.Contains("?t=", StringComparison.Ordinal) || full.Contains("&t=", StringComparison.Ordinal))
+            return full;
+
         return full.Contains('?') ? $"{full}&t={cacheBuster}" : $"{full}?t={cacheBuster}";
     }
 
@@ -491,7 +504,6 @@ public sealed class AuthService : IAuthService
         byte[] deviceKey = DeriveDeviceKey();
         byte[] fallbackKey = GetOrCreateFallbackKey(sessionDir);
 
-        // Combine both keys for defense in depth
         byte[] combined = new byte[64];
         Buffer.BlockCopy(deviceKey, 0, combined, 0, 32);
         Buffer.BlockCopy(fallbackKey, 0, combined, 32, 32);
@@ -548,6 +560,7 @@ public sealed class AuthService : IAuthService
 
             string sessionDir = Path.GetDirectoryName(_sessionFilePath)!;
             byte[] key = GetDecryptionKey(sessionDir);
+            bool migrated = false;
 
             try
             {
@@ -557,15 +570,16 @@ public sealed class AuthService : IAuthService
             catch (Exception ex)
             {
                 Log.Catch(ex, "LoadEncryptedSession:DecryptFallback");
-                // Fallback to old device-only key for backward compatibility
                 using var aesOld = new AesGcm(DeriveDeviceKey(), 16);
                 aesOld.Decrypt(nonce, cipherBytes, tag, plainBytes);
-                
-                // Re-encrypt with new combined key
-                SaveEncryptedSession(JsonSerializer.Deserialize<UserProfile>(Encoding.UTF8.GetString(plainBytes))!);
+                migrated = true;
             }
 
-            return JsonSerializer.Deserialize<UserProfile>(Encoding.UTF8.GetString(plainBytes));
+            var profile = JsonSerializer.Deserialize<UserProfile>(Encoding.UTF8.GetString(plainBytes));
+            if (profile != null && migrated)
+                SaveEncryptedSession(profile);
+
+            return profile;
         }
         catch (Exception ex)
         {

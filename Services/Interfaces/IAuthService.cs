@@ -1,7 +1,5 @@
-using System;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
-using CapeLandLauncher.Models;
 
 namespace CapeLandLauncher.Services;
 
@@ -11,6 +9,8 @@ public interface IAuthService
     Task<UserProfile?> TryRestoreSessionAsync();
     byte[]? LoadCachedSkinBytes();
     byte[]? LoadCachedCapeBytes();
+    void SaveCachedSkinBytes(byte[] pngBytes);
+    void SaveCachedCapeBytes(byte[] pngBytes);
     Task<(byte[]? Skin, byte[]? Cape)> RefreshAndCacheTexturesAsync(UserProfile profile);
     Task<string> UpdateBioAsync(UserProfile profile, string bio);
     Task<string> UploadSkinAsync(UserProfile profile, byte[] pngBytes);

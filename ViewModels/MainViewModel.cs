@@ -15,7 +15,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -43,6 +42,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private bool _isManifestLoaded;
     private Task? _manifestLoadTask;
     private string? _cachedNewsMarkdown;
+    private double _baseUiScale = 1.0;
     private readonly CancellationTokenSource _shutdownCts = new();
 
     private const string BaseReleaseUrl = "https://gitlab.com/MazeFS/capelauncher/-/raw/main";
@@ -144,6 +144,7 @@ public sealed partial class MainViewModel : ViewModelBase
     [ObservableProperty] private double _progressValue;
     [ObservableProperty] private string _statusText = "Готов к запуску";
     [ObservableProperty] private string _statusTextColor = "#D4D4D8";
+    [ObservableProperty] private bool _isStatusError;
     [ObservableProperty] private bool _isBusy;
 
     public bool IsHomeTab => CurrentTab == NavigationTab.Home;
@@ -171,8 +172,6 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         _serviceProvider = serviceProvider;
         _httpClient = HttpClientPool.Shared;
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
 
         GamePath = gamePathService.GetGameFolderPath();
         _settingsFilePath = Path.Combine(GamePath, "launcher_settings.json");
@@ -202,26 +201,21 @@ public sealed partial class MainViewModel : ViewModelBase
                          ?? official;
 
         _isInitializing = false;
-        // Initialization moved to InitializeAsync() to avoid fire-and-forget in constructor
     }
 
     public async Task InitializeAsync()
     {
-        // Initialize current page to Home (now safe after constructor, avoids circular DI dependency)
         CurrentPageViewModel = HomePage;
 
-        // Subscribe to HomePage property changes
         HomePage.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(HomeViewModel.IsTutorialOpen))
                 OnPropertyChanged(nameof(IsHomeSkinActive));
         };
 
-        // Start background initialization tasks with proper cancellation support
         _manifestLoadTask = CheckForUpdatesAndNewsAsync(_shutdownCts.Token);
         _ = RestoreSessionAndStatusAsync(_shutdownCts.Token);
 
-        // Wait for manifest load to complete (or at least start)
         if (_manifestLoadTask != null)
         {
             try
@@ -230,13 +224,23 @@ public sealed partial class MainViewModel : ViewModelBase
             }
             catch (OperationCanceledException)
             {
-                // Expected on shutdown
             }
             catch (Exception ex)
             {
                 Log.Catch(ex, "InitializeAsync:CheckForUpdatesAndNewsAsync");
             }
         }
+    }
+
+    public void SetBaseUiScale(double baseScale)
+    {
+        _baseUiScale = Math.Clamp(baseScale, 0.78, 1.55);
+        RecalculateEffectiveUiScale();
+    }
+
+    private void RecalculateEffectiveUiScale()
+    {
+        EffectiveUiScale = Math.Clamp(_baseUiScale * UserZoomScale, 0.65, 1.85);
     }
 
     private void InitSystemRamBounds()
@@ -279,8 +283,13 @@ public sealed partial class MainViewModel : ViewModelBase
             HomePage.RefreshActiveInstanceInfo();
     }
 
-    partial void OnActiveModalViewModelChanged(ViewModelBase? value)
+    partial void OnActiveModalViewModelChanged(ViewModelBase? oldValue, ViewModelBase? newValue)
     {
+        if (oldValue != null && !ReferenceEquals(oldValue, newValue))
+        {
+            oldValue.Dispose();
+        }
+
         OnPropertyChanged(nameof(IsModalOpen));
         OnPropertyChanged(nameof(IsHomeSkinActive));
         OnPropertyChanged(nameof(IsWardrobeSkinActive));
@@ -294,7 +303,11 @@ public sealed partial class MainViewModel : ViewModelBase
 
     partial void OnAllocatedRamMbChanged(int value) { if (!_isInitializing) SaveSettings(); }
     partial void OnCloseAfterLaunchChanged(bool value) { if (!_isInitializing) SaveSettings(); }
-    partial void OnUserZoomScaleChanged(double value) { if (!_isInitializing) SaveSettings(); }
+    partial void OnUserZoomScaleChanged(double value)
+    {
+        RecalculateEffectiveUiScale();
+        if (!_isInitializing) SaveSettings();
+    }
 
     public void SwitchTab(NavigationTab tab)
     {
@@ -320,12 +333,12 @@ public sealed partial class MainViewModel : ViewModelBase
             _selectedInstanceId = instance.Id;
             SaveSettings();
         }
-        HomePage.RefreshActiveInstanceInfo();
-        ProfilesPage.UpdateActiveHighlights();
+        _homePage?.RefreshActiveInstanceInfo();
+        _profilesPage?.UpdateActiveHighlights();
     }
 
-    public void RefreshProfiles() => ProfilesPage.ReloadProfiles();
-    public void RefreshActiveInstanceUi() => HomePage.RefreshActiveInstanceInfo();
+    public void RefreshProfiles() => _profilesPage?.ReloadProfiles();
+    public void RefreshActiveInstanceUi() => _homePage?.RefreshActiveInstanceInfo();
 
     public void MarkTutorialCompleted()
     {
@@ -412,6 +425,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _cachedNewsMarkdown = cleanMd;
         return cleanMd;
     }
+
     private async Task LoadNewsBannerAsync(string? imageUrl, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(imageUrl))
@@ -444,7 +458,6 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            // Expected on shutdown
         }
         catch (Exception ex)
         {
@@ -454,7 +467,6 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private async Task RestoreSessionAndStatusAsync(CancellationToken cancellationToken)
     {
-        // Start server polling with proper cancellation support
         _ = PollServerStatusLoopAsync(cancellationToken);
 
         try
@@ -546,7 +558,6 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            // Expected on shutdown, don't update UI
         }
         catch (Exception ex)
         {
@@ -572,7 +583,7 @@ public sealed partial class MainViewModel : ViewModelBase
             PlayerCapeBytes = AuthService.LoadCachedCapeBytes();
         }
 
-        WardrobePage.SyncFromMainTextures();
+        _wardrobePage?.SyncFromMainTextures();
         IsAuthenticated = true;
         AuthError = string.Empty;
         PasswordInput = string.Empty;
@@ -584,32 +595,47 @@ public sealed partial class MainViewModel : ViewModelBase
         var (skin, cape) = await AuthService.RefreshAndCacheTexturesAsync(profile);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (CurrentProfile == null || CurrentProfile.Id != profile.Id) return;
             if (skin != null) PlayerSkinBytes = skin;
             PlayerCapeBytes = cape;
-            WardrobePage.SyncFromMainTextures();
+            _wardrobePage?.SyncFromMainTextures();
         });
     }
 
     public void UpdateProfileSkin(string newSkinUrl, byte[] skinBytes)
     {
+        string normalizedUrl = CapeLandLauncher.Services.AuthService.BuildAbsoluteUrl(
+            newSkinUrl,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+        AuthService.SaveCachedSkinBytes(skinBytes);
         PlayerSkinBytes = skinBytes;
+
         if (CurrentProfile != null)
         {
-            CurrentProfile = CurrentProfile with { SkinUrl = newSkinUrl };
+            CurrentProfile = CurrentProfile with { SkinUrl = normalizedUrl };
             AuthService.UpdateStoredProfile(CurrentProfile);
         }
-        WardrobePage.SyncFromMainTextures();
+
+        _wardrobePage?.SyncFromMainTextures();
     }
 
     public void UpdateProfileCape(string newCapeUrl, byte[] capeBytes)
     {
+        string normalizedUrl = CapeLandLauncher.Services.AuthService.BuildAbsoluteUrl(
+            newCapeUrl,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+        AuthService.SaveCachedCapeBytes(capeBytes);
         PlayerCapeBytes = capeBytes;
+
         if (CurrentProfile != null)
         {
-            CurrentProfile = CurrentProfile with { CapeUrl = newCapeUrl };
+            CurrentProfile = CurrentProfile with { CapeUrl = normalizedUrl };
             AuthService.UpdateStoredProfile(CurrentProfile);
         }
-        WardrobePage.SyncFromMainTextures();
+
+        _wardrobePage?.SyncFromMainTextures();
     }
 
     public void UpdateStoredProfile(UserProfile profile)
@@ -621,6 +647,7 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task LoginAsync()
     {
+        if (IsLoggingIn) return;
         AuthError = string.Empty;
         IsLoggingIn = true;
 
@@ -653,16 +680,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IsPasswordVisible = false;
         AuthError = string.Empty;
 
-        // Dispose Bitmaps to prevent leaks
-        NewsBannerBitmap?.Dispose();
-        NewsBannerBitmap = null;
-        HasNewsBanner = false;
-
-        foreach (var head in OnlinePlayerHeads)
-            head.Dispose();
-        OnlinePlayerHeads.Clear();
-        HasOnlineHeads = false;
-
+        _wardrobePage?.ResetForLogout();
         SwitchTab(NavigationTab.Home);
     }
 
@@ -821,16 +839,15 @@ public sealed partial class MainViewModel : ViewModelBase
                 if (ActiveInstance?.IsOfficialServer == true)
                 {
                     ActiveInstance = updatedOfficial;
-                    HomePage.RefreshActiveInstanceInfo();
+                    _homePage?.RefreshActiveInstanceInfo();
                 }
-                ProfilesPage.ReloadProfiles();
+                _profilesPage?.ReloadProfiles();
             });
 
             await LoadNewsBannerAsync(rawNewsImage, cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            // Expected on shutdown
         }
         catch (Exception ex)
         {
@@ -925,6 +942,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         IsBusy = true;
+        IsStatusError = false;
         ProgressValue = 0;
         StatusTextColor = "#D4D4D8";
 
@@ -950,8 +968,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
             if (instance.IsOfficialServer)
             {
-                await PrepareOfficialServerInstanceAsync(instance, _shutdownCts.Token);
-                versionIdToLaunch = $"{_officialMcVersion}-fabric";
+                versionIdToLaunch = await PrepareOfficialServerInstanceAsync(instance, _shutdownCts.Token);
                 vanillaVersionId = _officialMcVersion;
             }
             else
@@ -1056,11 +1073,12 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            // Shutdown requested, stop tracking
+            IsStatusError = true;
         }
         catch (Exception ex)
         {
             Log.Catch(ex, "TrackGameSessionAsync:WaitForExitAsync");
+            IsStatusError = true;
         }
         finally
         {
@@ -1069,8 +1087,8 @@ public sealed partial class MainViewModel : ViewModelBase
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                ProfilesPage.ReloadProfiles();
-                HomePage.RefreshActiveInstanceInfo();
+                _profilesPage?.ReloadProfiles();
+                _homePage?.RefreshActiveInstanceInfo();
 
                 if (isHidden)
                 {
@@ -1122,7 +1140,7 @@ public sealed partial class MainViewModel : ViewModelBase
         return exe ?? exeName;
     }
 
-    private async Task PrepareOfficialServerInstanceAsync(InstanceConfig official, CancellationToken cancellationToken)
+    private async Task<string> PrepareOfficialServerInstanceAsync(InstanceConfig official, CancellationToken cancellationToken)
     {
         string sharedPath = InstanceService.SharedPath;
         string instanceDir = InstanceService.GetInstanceDirectory(official.Id);
@@ -1131,13 +1149,16 @@ public sealed partial class MainViewModel : ViewModelBase
         string resourcePacksFolder = Path.Combine(instanceDir, "resourcepacks");
         string emotesFolder = Path.Combine(instanceDir, "emotes");
 
-        if (!HasOfficialCoreOnDisk() || IsCoreUpdateAvailable)
+        string? officialVersionId = ResolveOfficialFabricVersionId();
+
+        if (!HasOfficialCoreOnDisk() || string.IsNullOrEmpty(officialVersionId) || IsCoreUpdateAvailable)
         {
             if (IsCoreUpdateAvailable)
             {
                 StatusText = "Обновление официального ядра...";
                 SafeDeleteDirectory(Path.Combine(sharedPath, "versions", _officialMcVersion));
                 SafeDeleteDirectory(Path.Combine(sharedPath, "versions", $"{_officialMcVersion}-fabric"));
+                SafeDeleteDirectory(Path.Combine(instanceDir, ".fabric"));
             }
 
             var coreProgress = new Progress<(double Percent, string Status)>(p =>
@@ -1146,19 +1167,38 @@ public sealed partial class MainViewModel : ViewModelBase
                 StatusText = $"Ядро: {p.Status}";
             });
 
-            await ModManagerService.DownloadAndExtractPackAsync(_coreUrls, sharedPath, coreProgress, cancellationToken);
-            UnwrapNestedCoreFolders(sharedPath);
+            bool coreExtracted = false;
+            try
+            {
+                await ModManagerService.DownloadAndExtractPackAsync(_coreUrls, sharedPath, coreProgress, cancellationToken);
+                UnwrapNestedCoreFolders(sharedPath);
+                officialVersionId = ResolveOfficialFabricVersionId();
+                coreExtracted = HasOfficialCoreOnDisk() && !string.IsNullOrEmpty(officialVersionId);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "PrepareOfficialServerInstanceAsync:CorePackFallback");
+            }
 
-            if (!HasOfficialCoreOnDisk())
-                throw new Exception($"Ядро {_officialMcVersion} распаковано некорректно.");
+            if (!coreExtracted)
+            {
+                officialVersionId = await InstallOfficialCoreViaManifestAsync(coreProgress, cancellationToken);
+            }
+
+            if (!HasOfficialCoreOnDisk() || string.IsNullOrEmpty(officialVersionId))
+                throw new Exception($"Ядро {_officialMcVersion} не удалось установить.");
 
             CurrentCoreVersion = LatestCoreVersion;
             IsCoreUpdateAvailable = false;
             SaveInstalledVersions();
         }
 
-        bool hasRequiredMods = Directory.Exists(modsFolder) &&
-                               Directory.GetFiles(modsFolder, "*.jar", SearchOption.TopDirectoryOnly).Length > 0;
+        string requiredListPath = Path.Combine(instanceDir, "required_mods_list.txt");
+        bool hasRequiredMods = AreManifestFilesPresent(requiredListPath, modsFolder);
 
         if (!hasRequiredMods || IsModpackUpdateAvailable)
         {
@@ -1169,8 +1209,8 @@ public sealed partial class MainViewModel : ViewModelBase
             });
 
             await InstallModArchiveWithManifestAsync(
-                _modpackUrls, modsFolder, Path.Combine(instanceDir, "required_mods_list.txt"),
-                Path.Combine(instanceDir, "_temp_required"), wipeAllModsIfNoManifest: IsModpackUpdateAvailable, reqProgress, _shutdownCts.Token);
+                _modpackUrls, modsFolder, requiredListPath,
+                Path.Combine(instanceDir, "_temp_required"), wipeAllModsIfNoManifest: IsModpackUpdateAvailable, reqProgress, cancellationToken);
 
             CurrentModpackVersion = LatestModpackVersion;
             IsModpackUpdateAvailable = false;
@@ -1178,75 +1218,236 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         string visualListPath = Path.Combine(instanceDir, "visual_mods_list.txt");
-        if (official.IncludeVisualMods && (!File.Exists(visualListPath) || IsVisualUpdateAvailable))
+        if (official.IncludeVisualMods)
         {
-            var progress = new Progress<(double Percent, string Status)>(p =>
+            if (!AreManifestFilesPresent(visualListPath, modsFolder) || IsVisualUpdateAvailable)
             {
-                ProgressValue = 48 + (p.Percent * 0.14);
-                StatusText = $"Визуальные моды: {p.Status}";
-            });
+                var progress = new Progress<(double Percent, string Status)>(p =>
+                {
+                    ProgressValue = 48 + (p.Percent * 0.14);
+                    StatusText = $"Визуальные моды: {p.Status}";
+                });
 
-            await InstallModArchiveWithManifestAsync(
-                _visualUrls, modsFolder, visualListPath, Path.Combine(instanceDir, "_temp_visual"),
-                wipeAllModsIfNoManifest: false, progress, _shutdownCts.Token);
+                await InstallModArchiveWithManifestAsync(
+                    _visualUrls, modsFolder, visualListPath, Path.Combine(instanceDir, "_temp_visual"),
+                    wipeAllModsIfNoManifest: false, progress, cancellationToken);
 
-            CurrentVisualVersion = LatestVisualVersion;
+                CurrentVisualVersion = LatestVisualVersion;
+                IsVisualUpdateAvailable = false;
+                SaveInstalledVersions();
+            }
+        }
+        else if (File.Exists(visualListPath))
+        {
+            RemoveManifestFiles(visualListPath, modsFolder);
+            CurrentVisualVersion = "0.0.0";
             IsVisualUpdateAvailable = false;
             SaveInstalledVersions();
         }
 
         bool hasEmotes = Directory.Exists(emotesFolder) && Directory.GetFiles(emotesFolder, "*", SearchOption.AllDirectories).Length > 0;
-        if (official.IncludeEmotes && (!hasEmotes || IsEmotesUpdateAvailable))
+        if (official.IncludeEmotes)
         {
-            var progress = new Progress<(double Percent, string Status)>(p =>
+            if (!hasEmotes || IsEmotesUpdateAvailable)
             {
-                ProgressValue = 62 + (p.Percent * 0.10);
-                StatusText = $"Эмоции: {p.Status}";
-            });
+                var progress = new Progress<(double Percent, string Status)>(p =>
+                {
+                    ProgressValue = 62 + (p.Percent * 0.10);
+                    StatusText = $"Эмоции: {p.Status}";
+                });
 
-            if (IsEmotesUpdateAvailable) SafeDeleteDirectory(emotesFolder);
-            await ModManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress, cancellationToken);
+                if (IsEmotesUpdateAvailable) SafeDeleteDirectory(emotesFolder);
+                await ModManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress, cancellationToken);
 
-            CurrentEmotesVersion = LatestEmotesVersion;
+                CurrentEmotesVersion = LatestEmotesVersion;
+                IsEmotesUpdateAvailable = false;
+                SaveInstalledVersions();
+            }
+        }
+        else if (CurrentEmotesVersion != "0.0.0")
+        {
+            SafeDeleteDirectory(emotesFolder);
+            CurrentEmotesVersion = "0.0.0";
             IsEmotesUpdateAvailable = false;
             SaveInstalledVersions();
         }
 
         bool hasShaders = Directory.Exists(shadersFolder) && Directory.GetFiles(shadersFolder, "*", SearchOption.AllDirectories).Length > 0;
-        if (official.IncludeShaders && (!hasShaders || IsShadersUpdateAvailable))
+        if (official.IncludeShaders)
         {
-            var progress = new Progress<(double Percent, string Status)>(p =>
+            if (!hasShaders || IsShadersUpdateAvailable)
             {
-                ProgressValue = 72 + (p.Percent * 0.09);
-                StatusText = $"Шейдеры: {p.Status}";
-            });
+                var progress = new Progress<(double Percent, string Status)>(p =>
+                {
+                    ProgressValue = 72 + (p.Percent * 0.09);
+                    StatusText = $"Шейдеры: {p.Status}";
+                });
 
-            if (IsShadersUpdateAvailable) SafeDeleteDirectory(shadersFolder);
-            await ModManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress, cancellationToken);
-            FlattenArchivesSafely(shadersFolder, "*.zip");
+                if (IsShadersUpdateAvailable) SafeDeleteDirectory(shadersFolder);
+                await ModManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress, cancellationToken);
+                FlattenArchivesSafely(shadersFolder, "*.zip");
 
-            CurrentShadersVersion = LatestShadersVersion;
+                CurrentShadersVersion = LatestShadersVersion;
+                IsShadersUpdateAvailable = false;
+                SaveInstalledVersions();
+            }
+        }
+        else if (CurrentShadersVersion != "0.0.0")
+        {
+            SafeDeleteDirectory(shadersFolder);
+            CurrentShadersVersion = "0.0.0";
             IsShadersUpdateAvailable = false;
             SaveInstalledVersions();
         }
 
         bool hasResources = Directory.Exists(resourcePacksFolder) && Directory.GetFiles(resourcePacksFolder, "*", SearchOption.AllDirectories).Length > 0;
-        if (official.IncludeResourcePacks && (!hasResources || IsResourcesUpdateAvailable))
+        if (official.IncludeResourcePacks)
         {
-            var progress = new Progress<(double Percent, string Status)>(p =>
+            if (!hasResources || IsResourcesUpdateAvailable)
             {
-                ProgressValue = 81 + (p.Percent * 0.08);
-                StatusText = $"Текстуры: {p.Status}";
-            });
+                var progress = new Progress<(double Percent, string Status)>(p =>
+                {
+                    ProgressValue = 81 + (p.Percent * 0.08);
+                    StatusText = $"Текстуры: {p.Status}";
+                });
 
-            if (IsResourcesUpdateAvailable) SafeDeleteDirectory(resourcePacksFolder);
-            await ModManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress, cancellationToken);
-            FlattenArchivesSafely(resourcePacksFolder, "*.zip");
-            EnableAllResourcePacks(instanceDir);
+                if (IsResourcesUpdateAvailable) SafeDeleteDirectory(resourcePacksFolder);
+                await ModManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress, cancellationToken);
+                FlattenArchivesSafely(resourcePacksFolder, "*.zip");
+                EnableAllResourcePacks(instanceDir);
 
-            CurrentResourcesVersion = LatestResourcesVersion;
+                CurrentResourcesVersion = LatestResourcesVersion;
+                IsResourcesUpdateAvailable = false;
+                SaveInstalledVersions();
+            }
+        }
+        else if (CurrentResourcesVersion != "0.0.0")
+        {
+            SafeDeleteDirectory(resourcePacksFolder);
+            ResetResourcePacksInOptions(instanceDir);
+            CurrentResourcesVersion = "0.0.0";
             IsResourcesUpdateAvailable = false;
             SaveInstalledVersions();
+        }
+
+        return officialVersionId;
+    }
+
+    private string? ResolveOfficialFabricVersionId()
+    {
+        string versionsDir = Path.Combine(InstanceService.SharedPath, "versions");
+        string legacyId = $"{_officialMcVersion}-fabric";
+        if (File.Exists(Path.Combine(versionsDir, legacyId, $"{legacyId}.json")))
+            return legacyId;
+
+        if (Directory.Exists(versionsDir))
+        {
+            foreach (string dir in Directory.GetDirectories(versionsDir))
+            {
+                string id = Path.GetFileName(dir);
+                if (id.StartsWith("fabric-loader-", StringComparison.OrdinalIgnoreCase) &&
+                    id.EndsWith($"-{_officialMcVersion}", StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(Path.Combine(dir, $"{id}.json")))
+                {
+                    return id;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<string> InstallOfficialCoreViaManifestAsync(
+        IProgress<(double Percent, string Status)> progress,
+        CancellationToken cancellationToken)
+    {
+        var versions = await VersionManifestService.GetMinecraftVersionsAsync(releasesOnly: false, cancellationToken: cancellationToken);
+        McVersionEntry? targetEntry = versions.FirstOrDefault(v =>
+            string.Equals(v.Id, _officialMcVersion, StringComparison.OrdinalIgnoreCase));
+
+        if (targetEntry == null)
+            throw new Exception($"Версия Minecraft {_officialMcVersion} не найдена в манифесте.");
+
+        string? fabricVersion = _officialFabricLoaderVersion;
+        if (string.IsNullOrWhiteSpace(fabricVersion))
+        {
+            var loaders = await VersionManifestService.GetLoaderVersionsAsync(ModLoaderType.Fabric, _officialMcVersion, cancellationToken);
+            fabricVersion = loaders.FirstOrDefault(l => l.IsRecommended)?.Version ?? loaders.FirstOrDefault()?.Version;
+        }
+
+        if (string.IsNullOrWhiteSpace(fabricVersion))
+            throw new Exception($"Не найдена версия Fabric для Minecraft {_officialMcVersion}.");
+
+        InstalledVersionInfo installed = await VersionManifestService.InstallVersionAsync(
+            targetEntry,
+            ModLoaderType.Fabric,
+            fabricVersion,
+            EnsureJavaAndGetExeAsync,
+            progress,
+            cancellationToken);
+
+        return installed.VersionId;
+    }
+
+    private static bool AreManifestFilesPresent(string manifestPath, string targetFolder)
+    {
+        if (!File.Exists(manifestPath) || !Directory.Exists(targetFolder)) return false;
+        var entries = File.ReadAllLines(manifestPath)
+            .Select(l => l.Trim())
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+
+        if (entries.Count == 0) return false;
+        return entries.All(name => File.Exists(Path.Combine(targetFolder, name)));
+    }
+
+    private static void RemoveManifestFiles(string manifestPath, string targetFolder)
+    {
+        if (!File.Exists(manifestPath)) return;
+        foreach (string line in File.ReadAllLines(manifestPath))
+        {
+            string name = line.Trim();
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            string path = Path.Combine(targetFolder, name);
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "RemoveManifestFiles");
+            }
+        }
+        try
+        {
+            File.Delete(manifestPath);
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "RemoveManifestFiles:DeleteManifest");
+        }
+    }
+
+    private static void ResetResourcePacksInOptions(string instanceDir)
+    {
+        string optionsPath = Path.Combine(instanceDir, "options.txt");
+        if (!File.Exists(optionsPath)) return;
+        try
+        {
+            var lines = File.ReadAllLines(optionsPath).ToList();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].StartsWith("resourcePacks:", StringComparison.Ordinal))
+                {
+                    lines[i] = "resourcePacks:[\"vanilla\"]";
+                    File.WriteAllLines(optionsPath, lines, new UTF8Encoding(false));
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "ResetResourcePacksInOptions");
         }
     }
 
@@ -1266,9 +1467,43 @@ public sealed partial class MainViewModel : ViewModelBase
             StatusText = $"Загрузка Java {requiredMajor} (один раз): {p.Status}";
         });
 
-        string javaUrl = $"https://api.adoptium.net/v3/binary/latest/{requiredMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
-        await ModManagerService.DownloadAndExtractPackAsync(javaUrl, runtimeDir, javaProgress, cancellationToken);
+        var urls = new List<string>();
+
+        if (requiredMajor == 8 && RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && RuntimeInformation.OSArchitecture == Architecture.Arm64)
+        {
+            string? zuluUrl = await ResolveZuluMacArm64UrlAsync(8, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(zuluUrl))
+                urls.Add(zuluUrl);
+        }
+
+        urls.Add($"https://api.adoptium.net/v3/binary/latest/{requiredMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse");
+
+        await ModManagerService.DownloadAndExtractPackAsync(urls.ToArray(), runtimeDir, javaProgress, cancellationToken);
         ModManagerService.EnsureRuntimeUnixPermissions(runtimeDir);
+    }
+
+    private async Task<string?> ResolveZuluMacArm64UrlAsync(int javaMajor, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string apiUrl =
+                $"https://api.azul.com/metadata/v1/zulu/packages/?java_version={javaMajor}&os=macos&arch=arm&archive_type=tar.gz&java_package_type=jre&javafx_bundled=false&release_status=ga&availability_types=CA&latest=true&page_size=1";
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            string json = await _httpClient.GetStringAsync(apiUrl, cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+            {
+                var first = doc.RootElement[0];
+                if (first.TryGetProperty("download_url", out var urlProp) && urlProp.ValueKind == JsonValueKind.String)
+                    return urlProp.GetString();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "ResolveZuluMacArm64UrlAsync");
+        }
+        return null;
     }
 
     private bool HasOfficialCoreOnDisk()
@@ -1348,20 +1583,25 @@ public sealed partial class MainViewModel : ViewModelBase
             string nestedCore = Path.Combine(targetRoot, nestedName);
             if (!Directory.Exists(nestedCore)) continue;
 
-            foreach (string dir in Directory.GetDirectories(nestedCore))
-            {
-                string destDir = Path.Combine(targetRoot, Path.GetFileName(dir));
-                if (Directory.Exists(destDir)) SafeDeleteDirectory(destDir);
-                Directory.Move(dir, destDir);
-            }
-
-            foreach (string file in Directory.GetFiles(nestedCore))
-            {
-                File.Copy(file, Path.Combine(targetRoot, Path.GetFileName(file)), overwrite: true);
-                File.Delete(file);
-            }
-
+            MergeDirectory(nestedCore, targetRoot);
             SafeDeleteDirectory(nestedCore);
+        }
+    }
+
+    private static void MergeDirectory(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+
+        foreach (string file in Directory.EnumerateFiles(sourceDir))
+        {
+            string destFile = Path.Combine(destDir, Path.GetFileName(file));
+            File.Move(file, destFile, overwrite: true);
+        }
+
+        foreach (string subDir in Directory.EnumerateDirectories(sourceDir))
+        {
+            string destSubDir = Path.Combine(destDir, Path.GetFileName(subDir));
+            MergeDirectory(subDir, destSubDir);
         }
     }
 
@@ -1405,22 +1645,32 @@ public sealed partial class MainViewModel : ViewModelBase
 
         int currentPid = Process.GetCurrentProcess().Id;
         string batScript = Path.Combine(Path.GetTempPath(), $"update_capeland_{currentPid}.bat");
-        string batContent = $@"@echo off
-:wait_loop
-tasklist /fi ""PID eq {currentPid}"" | find ""{currentPid}"" > nul
-if not errorlevel 1 (
-    timeout /t 1 /nobreak > nul
-    goto wait_loop
-)
-
-copy /y ""{newExe}"" ""{currentExe}"" > nul
-del ""{newExe}"" > nul
-start """" ""{currentExe}""
-del ""%~f0""
-";
+        string batContent =
+            "@echo off\r\n" +
+            "chcp 65001 > nul\r\n" +
+            ":wait_loop\r\n" +
+            $"tasklist /fi \"PID eq {currentPid}\" | find \"{currentPid}\" > nul\r\n" +
+            "if not errorlevel 1 (\r\n" +
+            "    timeout /t 1 /nobreak > nul\r\n" +
+            "    goto wait_loop\r\n" +
+            ")\r\n" +
+            "copy /y \"%CAPELAND_NEW_EXE%\" \"%CAPELAND_CUR_EXE%\" > nul\r\n" +
+            "del \"%CAPELAND_NEW_EXE%\" > nul\r\n" +
+            "start \"\" \"%CAPELAND_CUR_EXE%\"\r\n" +
+            "del \"%~f0\"\r\n";
 
         File.WriteAllText(batScript, batContent, new UTF8Encoding(false));
-        Process.Start(new ProcessStartInfo { FileName = batScript, CreateNoWindow = true, UseShellExecute = false });
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = batScript,
+            CreateNoWindow = true,
+            UseShellExecute = false
+        };
+        psi.Environment["CAPELAND_NEW_EXE"] = newExe;
+        psi.Environment["CAPELAND_CUR_EXE"] = currentExe;
+
+        Process.Start(psi);
         Environment.Exit(0);
     }
 
@@ -1651,7 +1901,6 @@ del ""%~f0""
     private static void SafeDeleteDirectory(string targetDir)
     {
         if (!Directory.Exists(targetDir)) return;
-        // Use EnumerateFiles to avoid loading all paths into memory at once
         int fileCount = 0;
         const int MaxFiles = 10000;
         foreach (string file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
@@ -1673,7 +1922,6 @@ del ""%~f0""
         if (!Directory.Exists(targetDir)) return;
         foreach (string subDir in Directory.GetDirectories(targetDir))
         {
-            // Use EnumerateFiles with limit
             int fileCount = 0;
             const int MaxFiles = 5000;
             foreach (string file in Directory.EnumerateFiles(subDir, searchPattern, SearchOption.AllDirectories))
@@ -1687,12 +1935,18 @@ del ""%~f0""
         }
     }
 
-    public new void Dispose()
+    protected override void OnDisposing()
     {
         _shutdownCts.Cancel();
         _shutdownCts.Dispose();
 
-        // Dispose all Bitmaps to prevent leaks
+        ActiveModalViewModel?.Dispose();
+        ActiveModalViewModel = null;
+
+        _homePage?.Dispose();
+        _profilesPage?.Dispose();
+        _wardrobePage?.Dispose();
+
         NewsBannerBitmap?.Dispose();
         NewsBannerBitmap = null;
 
@@ -1700,6 +1954,6 @@ del ""%~f0""
             head.Dispose();
         OnlinePlayerHeads.Clear();
 
-        base.Dispose();
+        base.OnDisposing();
     }
 }

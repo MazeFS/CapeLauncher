@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:CapeLandLauncher.ViewModels"
+        xmlns:controls="clr-namespace:CapeLandLauncher.Controls"
         x:Class="CapeLandLauncher.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="CapeLand Launcher"
@@ -12,29 +13,6 @@
         ExtendClientAreaToDecorationsHint="False">
 
 	<Window.Styles>
-		<Style Selector="Border.tab-pill">
-			<Setter Property="Width" Value="104"/>
-			<Setter Property="Height" Value="34"/>
-			<Setter Property="CornerRadius" Value="10"/>
-			<Setter Property="Background" Value="{DynamicResource AccentTabPillBgBrush}"/>
-			<Setter Property="HorizontalAlignment" Value="Left"/>
-			<Setter Property="VerticalAlignment" Value="Center"/>
-			<Setter Property="Transitions">
-				<Transitions>
-					<TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="CubicEaseOut"/>
-				</Transitions>
-			</Setter>
-		</Style>
-		<Style Selector="Border.tab-pill.tab0">
-			<Setter Property="RenderTransform" Value="translateX(0px)"/>
-		</Style>
-		<Style Selector="Border.tab-pill.tab1">
-			<Setter Property="RenderTransform" Value="translateX(104px)"/>
-		</Style>
-		<Style Selector="Border.tab-pill.tab2">
-			<Setter Property="RenderTransform" Value="translateX(208px)"/>
-		</Style>
-
 		<Style Selector="Panel.bg-intro">
 			<Style.Animations>
 				<Animation Duration="0:0:0.25" FillMode="Both" Easing="CubicEaseOut">
@@ -80,24 +58,10 @@
 			<Panel>
 				<Panel Classes="bg-intro" IsHitTestVisible="False">
 					<Rectangle Fill="{DynamicResource BgBaseBrush}"/>
-
-					<Rectangle Opacity="0.18"
-					           RenderOptions.BitmapInterpolationMode="None">
-						<Rectangle.Fill>
-							<ImageBrush Source="avares://CapeLandLauncher/Assets/background.png"
-							            TileMode="Tile"
-							            DestinationRect="0,0,600,600"/>
-						</Rectangle.Fill>
-					</Rectangle>
-
-					<Rectangle>
-						<Rectangle.Fill>
-							<RadialGradientBrush Center="50%,50%" RadiusX="115%" RadiusY="115%">
-								<GradientStop Color="#00000000" Offset="0.20"/>
-								<GradientStop Color="#F2020305" Offset="1.0"/>
-							</RadialGradientBrush>
-						</Rectangle.Fill>
-					</Rectangle>
+					<Rectangle Opacity="{DynamicResource WindowPatternOpacity}"
+					           RenderOptions.BitmapInterpolationMode="None"
+					           Fill="{DynamicResource WindowBgPatternBrush}"/>
+					<Rectangle Fill="{DynamicResource WindowVignetteBrush}"/>
 				</Panel>
 
 				<Grid RowDefinitions="Auto, *">
@@ -111,18 +75,17 @@
 						</StackPanel>
 
 						<Border Grid.Column="1"
-						        Background="{DynamicResource AccentHeaderBgBrush}"
+						        Background="{DynamicResource TabTrackBgBrush}"
 						        BorderBrush="{DynamicResource AccentHeaderBorderBrush}"
 						        BorderThickness="1"
 						        CornerRadius="14"
 						        Padding="4"
 						        VerticalAlignment="Center"
 						        IsVisible="{Binding IsAuthenticated}">
-							<Panel>
-								<Border Classes="tab-pill"
-								        Classes.tab0="{Binding IsHomeTab}"
-								        Classes.tab1="{Binding IsProfilesTab}"
-								        Classes.tab2="{Binding IsWardrobeTab}"/>
+							<Panel Width="312" Height="34">
+								<controls:LiquidTabPill TargetOffsetX="{Binding ActiveTabPillOffsetX}"
+								                        PillWidth="104"
+								                        CornerRadius="10"/>
 
 								<StackPanel Orientation="Horizontal" Spacing="0">
 									<Button Command="{Binding SwitchToHomeCommand}"

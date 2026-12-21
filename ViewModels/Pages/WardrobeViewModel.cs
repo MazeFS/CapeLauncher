@@ -7,13 +7,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SkiaSharp;
 using System;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
@@ -30,13 +29,21 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
     public string Author { get; }
     public string TextureUrl { get; }
     public string? PreviewUrl { get; }
+    public string ModelType { get; }
     public WardrobeCategory Category { get; }
-    public int LikesCount { get; set; }
-    public bool LikedByMe { get; set; }
-    public string PriceBadgeText => $"♥ {LikesCount}";
-    public string ActionButtonText => "Надеть";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PriceBadgeText))]
+    private int _likesCount;
+
+    [ObservableProperty] private bool _likedByMe;
     [ObservableProperty] private Bitmap? _thumbnail;
     [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private bool _isLiking;
+
+    public string PriceBadgeText => $"♥ {LikesCount}";
+    public string ModelLabel => string.Equals(ModelType, "slim", StringComparison.OrdinalIgnoreCase) ? "Slim" : "Classic";
+    public string ActionButtonText => "Надеть";
 
     public WardrobeItemViewModel(
         string id,
@@ -44,6 +51,7 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
         string author,
         string textureUrl,
         string? previewUrl,
+        string modelType,
         WardrobeCategory category,
         int likesCount,
         bool likedByMe)
@@ -53,9 +61,10 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
         Author = author;
         TextureUrl = textureUrl;
         PreviewUrl = previewUrl;
+        ModelType = modelType;
         Category = category;
-        LikesCount = likesCount;
-        LikedByMe = likedByMe;
+        _likesCount = likesCount;
+        _likedByMe = likedByMe;
     }
 
     public void DisposeThumbnail()
@@ -69,7 +78,8 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
 public sealed partial class WardrobeViewModel : ViewModelBase
 {
     private const string BaseSiteUrl = "https://capeland.ru";
-    // Use shared HttpClient from pool
+    private const int CatalogPageSize = 24;
+
     private readonly ConcurrentDictionary<string, byte[]> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<WardrobeItemViewModel> _loadedItems = new();
     private CancellationTokenSource? _loadCts;
@@ -79,11 +89,15 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
     [ObservableProperty] private WardrobeCategory _selectedCategory = WardrobeCategory.Skins;
     [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private string _sortBy = "newest";
+    [ObservableProperty] private string _modelFilter = string.Empty;
+    [ObservableProperty] private int _currentPage = 1;
+    [ObservableProperty] private int _totalPages = 1;
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isEquipping;
     [ObservableProperty] private string _emptyStateMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private string _statusColor = "#A1A1AA";
+    [ObservableProperty] private bool _isStatusError;
 
     [ObservableProperty] private byte[]? _previewSkinBytes;
     [ObservableProperty] private byte[]? _previewCapeBytes;
@@ -94,6 +108,17 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     public bool IsSkinsSelected => SelectedCategory == WardrobeCategory.Skins;
     public bool IsCapesSelected => SelectedCategory == WardrobeCategory.Capes;
     public bool IsAccessoriesSelected => SelectedCategory == WardrobeCategory.Accessories;
+
+    public bool IsSortNewest => SortBy == "newest";
+    public bool IsSortPopular => SortBy == "popular";
+    public bool IsModelAll => string.IsNullOrEmpty(ModelFilter);
+    public bool IsModelClassic => ModelFilter == "classic";
+    public bool IsModelSlim => ModelFilter == "slim";
+    public bool CanGoPrevPage => CurrentPage > 1 && !IsLoading;
+    public bool CanGoNextPage => CurrentPage < TotalPages && !IsLoading;
+    public bool ShowPagination => IsSkinsSelected && TotalPages > 1;
+    public string PageBadgeText => $"{CurrentPage} / {TotalPages}";
+
     public string CategoryTitle => SelectedCategory switch
     {
         WardrobeCategory.Capes => "Каталог плащей",
@@ -104,20 +129,59 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     public WardrobeViewModel(MainViewModel main)
     {
         Main = main;
-
         SyncFromMainTextures();
     }
 
     partial void OnSelectedCategoryChanged(WardrobeCategory value)
     {
+        CurrentPage = 1;
         OnPropertyChanged(nameof(IsSkinsSelected));
         OnPropertyChanged(nameof(IsCapesSelected));
         OnPropertyChanged(nameof(IsAccessoriesSelected));
         OnPropertyChanged(nameof(CategoryTitle));
+        OnPropertyChanged(nameof(ShowPagination));
         _ = LoadCategoryAsync();
     }
 
     partial void OnSearchQueryChanged(string value) => ApplyFilter();
+
+    partial void OnSortByChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsSortNewest));
+        OnPropertyChanged(nameof(IsSortPopular));
+        CurrentPage = 1;
+        _ = LoadCategoryAsync();
+    }
+
+    partial void OnModelFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsModelAll));
+        OnPropertyChanged(nameof(IsModelClassic));
+        OnPropertyChanged(nameof(IsModelSlim));
+        CurrentPage = 1;
+        _ = LoadCategoryAsync();
+    }
+
+    partial void OnCurrentPageChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanGoPrevPage));
+        OnPropertyChanged(nameof(CanGoNextPage));
+        OnPropertyChanged(nameof(PageBadgeText));
+    }
+
+    partial void OnTotalPagesChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanGoPrevPage));
+        OnPropertyChanged(nameof(CanGoNextPage));
+        OnPropertyChanged(nameof(ShowPagination));
+        OnPropertyChanged(nameof(PageBadgeText));
+    }
+
+    partial void OnIsLoadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanGoPrevPage));
+        OnPropertyChanged(nameof(CanGoNextPage));
+    }
 
     public void SyncFromMainTextures()
     {
@@ -126,6 +190,21 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             PreviewSkinBytes = Main.PlayerSkinBytes;
             PreviewCapeBytes = Main.PlayerCapeBytes;
         }
+    }
+
+    public void ResetForLogout()
+    {
+        _loadCts?.Cancel();
+        IsPreviewingCustom = false;
+        if (SelectedItem != null)
+        {
+            SelectedItem.IsSelected = false;
+            SelectedItem = null;
+        }
+        PreviewSkinBytes = null;
+        PreviewCapeBytes = null;
+        StatusMessage = string.Empty;
+        IsStatusError = false;
     }
 
     public void OnActivated()
@@ -154,6 +233,44 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     private void SelectAccessoriesCategory() => SelectCategory(WardrobeCategory.Accessories);
 
     [RelayCommand]
+    private void SetSortNewest() => SortBy = "newest";
+
+    [RelayCommand]
+    private void SetSortPopular() => SortBy = "popular";
+
+    [RelayCommand]
+    private void SetModelAll() => ModelFilter = string.Empty;
+
+    [RelayCommand]
+    private void SetModelClassic() => ModelFilter = "classic";
+
+    [RelayCommand]
+    private void SetModelSlim() => ModelFilter = "slim";
+
+    [RelayCommand]
+    private void PrevPage()
+    {
+        if (!CanGoPrevPage) return;
+        CurrentPage--;
+        _ = LoadCategoryAsync();
+    }
+
+    [RelayCommand]
+    private void NextPage()
+    {
+        if (!CanGoNextPage) return;
+        CurrentPage++;
+        _ = LoadCategoryAsync();
+    }
+
+    [RelayCommand]
+    private void SearchFromServer()
+    {
+        CurrentPage = 1;
+        _ = LoadCategoryAsync();
+    }
+
+    [RelayCommand]
     private void ResetPreview()
     {
         IsPreviewingCustom = false;
@@ -165,6 +282,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         PreviewSkinBytes = Main.PlayerSkinBytes;
         PreviewCapeBytes = Main.PlayerCapeBytes;
         StatusMessage = string.Empty;
+        IsStatusError = false;
     }
 
     [RelayCommand]
@@ -203,6 +321,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         IsLoading = true;
         EmptyStateMessage = string.Empty;
         StatusMessage = string.Empty;
+        IsStatusError = false;
 
         ClearLoadedItems();
 
@@ -210,6 +329,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         {
             if (SelectedCategory != WardrobeCategory.Skins)
             {
+                TotalPages = 1;
                 EmptyStateMessage = SelectedCategory == WardrobeCategory.Capes
                     ? "Каталог плащей на сервере в разработке. Загрузить свой плащ можно в меню аккаунта."
                     : "Магазин аксессуаров скоро откроется на capeland.ru!";
@@ -217,14 +337,17 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             }
 
             string searchParam = string.IsNullOrWhiteSpace(SearchQuery) ? string.Empty : $"&search={Uri.EscapeDataString(SearchQuery.Trim())}";
-            string endpoint = $"{BaseSiteUrl}/api/catalog/skins?limit=36{searchParam}";
+            string modelParam = string.IsNullOrWhiteSpace(ModelFilter) ? string.Empty : $"&model={Uri.EscapeDataString(ModelFilter)}";
+            string endpoint = $"{BaseSiteUrl}/api/catalog/skins?page={CurrentPage}&limit={CatalogPageSize}&sort={Uri.EscapeDataString(SortBy)}{modelParam}{searchParam}";
 
             string? json = await FetchAuthedJsonAsync(endpoint, ct);
             if (ct.IsCancellationRequested) return;
 
             if (!string.IsNullOrWhiteSpace(json))
             {
-                var parsed = ParseCatalogItems(json, SelectedCategory);
+                var (parsed, totalPages) = ParseCatalogResponse(json, SelectedCategory);
+                TotalPages = Math.Max(1, totalPages);
+                if (CurrentPage > TotalPages) CurrentPage = TotalPages;
                 _loadedItems.AddRange(parsed);
             }
 
@@ -295,19 +418,72 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task ToggleLikeAsync(WardrobeItemViewModel? item)
+    {
+        if (item == null || item.IsLiking) return;
+        if (Main.CurrentProfile == null)
+        {
+            StatusMessage = "Войдите в аккаунт, чтобы оценивать скины.";
+            IsStatusError = true;
+            return;
+        }
+
+        item.IsLiking = true;
+        try
+        {
+            string url = $"{BaseSiteUrl}/api/catalog/skins/{Uri.EscapeDataString(item.Id)}/like";
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.Token);
+
+            using var res = await HttpClientPool.Shared.SendAsync(req);
+            string body = await res.Content.ReadAsStringAsync();
+
+            if (!res.IsSuccessStatusCode)
+            {
+                string errMsg = $"Ошибка сервера (HTTP {(int)res.StatusCode})";
+                try
+                {
+                    using var errDoc = JsonDocument.Parse(body);
+                    if (errDoc.RootElement.TryGetProperty("error", out var ep))
+                        errMsg = ep.GetString() ?? errMsg;
+                }
+                catch
+                {
+                }
+                throw new Exception(errMsg);
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("liked", out var lk))
+                item.LikedByMe = lk.GetBoolean();
+            if (doc.RootElement.TryGetProperty("likes_count", out var lc) && lc.TryGetInt32(out int count))
+                item.LikesCount = count;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            IsStatusError = true;
+        }
+        finally
+        {
+            item.IsLiking = false;
+        }
+    }
+
+    [RelayCommand]
     private async Task EquipItemAsync(WardrobeItemViewModel? item)
     {
         if (item == null) return;
         if (Main.CurrentProfile == null)
         {
             StatusMessage = "Сначала войдите в аккаунт.";
-            StatusColor = "#F87171";
+            IsStatusError = true;
             return;
         }
 
         IsEquipping = true;
         StatusMessage = "Экипировка...";
-        StatusColor = "#A1A1AA";
+        IsStatusError = false;
 
         try
         {
@@ -320,30 +496,49 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
             if (!res.IsSuccessStatusCode)
             {
-                using var errDoc = JsonDocument.Parse(resBody);
-                string errMsg = errDoc.RootElement.TryGetProperty("error", out var ep) ? ep.GetString() ?? "Ошибка" : "Ошибка сервера";
+                string errMsg = $"Ошибка сервера (HTTP {(int)res.StatusCode})";
+                try
+                {
+                    using var errDoc = JsonDocument.Parse(resBody);
+                    if (errDoc.RootElement.TryGetProperty("error", out var ep))
+                        errMsg = ep.GetString() ?? errMsg;
+                }
+                catch
+                {
+                }
                 throw new Exception(errMsg);
             }
 
-            using var doc = JsonDocument.Parse(resBody);
-            string? freshSkinUrl = doc.RootElement.TryGetProperty("skin_url", out var sp) ? sp.GetString() : null;
+            string? freshSkinUrl = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(resBody);
+                freshSkinUrl = doc.RootElement.TryGetProperty("skin_url", out var sp) ? sp.GetString() : null;
+            }
+            catch
+            {
+            }
 
             byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, CancellationToken.None);
             if (bytes != null)
             {
-                Main.UpdateProfileSkin(freshSkinUrl ?? item.TextureUrl, bytes);
+                string resolvedUrl = !string.IsNullOrWhiteSpace(freshSkinUrl)
+                    ? ResolveSiteUrl(freshSkinUrl)
+                    : item.TextureUrl;
+
+                Main.UpdateProfileSkin(resolvedUrl, bytes);
                 PreviewSkinBytes = bytes;
             }
 
             IsPreviewingCustom = false;
             InspectTrigger++;
             StatusMessage = $"Скин «{item.Title}» надет!";
-            StatusColor = "#E4E4E7";
+            IsStatusError = false;
         }
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
-            StatusColor = "#F87171";
+            IsStatusError = true;
         }
         finally
         {
@@ -354,7 +549,15 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     private void ApplyFilter()
     {
         VisibleItems.Clear();
-        foreach (var item in _loadedItems)
+        string q = SearchQuery.Trim();
+
+        IEnumerable<WardrobeItemViewModel> filtered = string.IsNullOrEmpty(q)
+            ? _loadedItems
+            : _loadedItems.Where(i =>
+                i.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                i.Author.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var item in filtered)
         {
             VisibleItems.Add(item);
         }
@@ -386,9 +589,10 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         return await res.Content.ReadAsStringAsync(ct);
     }
 
-    private static List<WardrobeItemViewModel> ParseCatalogItems(string json, WardrobeCategory category)
+    private static (List<WardrobeItemViewModel> Items, int TotalPages) ParseCatalogResponse(string json, WardrobeCategory category)
     {
         var list = new List<WardrobeItemViewModel>();
+        int totalPages = 1;
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
 
@@ -399,13 +603,16 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         }
         else if (root.ValueKind == JsonValueKind.Object)
         {
+            if (root.TryGetProperty("totalPages", out var tpProp) && tpProp.TryGetInt32(out int tpVal) && tpVal > 0)
+                totalPages = tpVal;
+
             if (root.TryGetProperty("skins", out var sProp) && sProp.ValueKind == JsonValueKind.Array)
                 arrayElem = sProp;
             else if (root.TryGetProperty("data", out var dProp) && dProp.ValueKind == JsonValueKind.Array)
                 arrayElem = dProp;
         }
 
-        if (arrayElem.ValueKind != JsonValueKind.Array) return list;
+        if (arrayElem.ValueKind != JsonValueKind.Array) return (list, totalPages);
 
         foreach (var obj in arrayElem.EnumerateArray())
         {
@@ -413,6 +620,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
             string id = ReadAny(obj, "id") ?? Guid.NewGuid().ToString("N");
             string title = ReadStr(obj, "title") ?? "Без названия";
+            string model = ReadStr(obj, "model") ?? "classic";
 
             string author = "CapeLand";
             if (obj.TryGetProperty("author", out var authObj) && authObj.ValueKind == JsonValueKind.Object)
@@ -431,10 +639,10 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             int likes = obj.TryGetProperty("likes_count", out var lk) && lk.TryGetInt32(out int lkVal) ? lkVal : 0;
             bool likedByMe = obj.TryGetProperty("liked_by_me", out var lbm) && lbm.GetBoolean();
 
-            list.Add(new WardrobeItemViewModel(id, title, author, textureUrl, textureUrl, category, likes, likedByMe));
+            list.Add(new WardrobeItemViewModel(id, title, author, textureUrl, textureUrl, model, category, likes, likedByMe));
         }
 
-        return list;
+        return (list, totalPages);
     }
 
     private async Task LoadThumbnailsAsync(List<WardrobeItemViewModel> items, CancellationToken ct)
@@ -482,7 +690,6 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            // Expected on cancellation
         }
         catch (Exception ex)
         {
@@ -498,7 +705,6 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         byte[] data = await HttpClientPool.Shared.GetByteArrayAsync(url, ct);
         if (data.Length < 24) return null;
 
-        // Limit cache size - simple approach: clear if too large
         if (_textureCache.Count > 120)
         {
             var keys = _textureCache.Keys.Take(_textureCache.Count - 80).ToArray();
@@ -567,8 +773,6 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
-
-        // HttpClient is managed by pool
 
         foreach (var item in _loadedItems)
             item.DisposeThumbnail();

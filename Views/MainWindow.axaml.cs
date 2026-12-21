@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         double hScale = Bounds.Height > 0 ? Bounds.Height / 650.0 : 1.0;
         double baseScale = Math.Clamp(Math.Min(wScale, hScale), 0.78, 1.55);
 
-        vm.EffectiveUiScale = Math.Clamp(baseScale * vm.UserZoomScale, 0.65, 1.85);
+        vm.SetBaseUiScale(baseScale);
     }
 
     private void OnWindowPointerWheelChanged(object? sender, PointerWheelEventArgs e)
@@ -59,7 +59,6 @@ public partial class MainWindow : Window
 
         double step = e.Delta.Y > 0 ? 0.05 : -0.05;
         vm.UserZoomScale = Math.Clamp(vm.UserZoomScale + step, 0.75, 1.45);
-        UpdateResponsiveScale();
         e.Handled = true;
     }
 

@@ -30,7 +30,7 @@
 			<Setter Property="Background" Value="{DynamicResource AccentHeaderBgHoverBrush}"/>
 		</Style>
 		<Style Selector="Button.wardrobe-cat-btn.active">
-			<Setter Property="Background" Value="{DynamicResource AccentPrimaryStart}"/>
+			<Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}"/>
 		</Style>
 
 		<Style Selector="Border.wardrobe-item-card">
@@ -52,6 +52,30 @@
 		<Style Selector="Border.wardrobe-item-card.selected">
 			<Setter Property="BorderBrush" Value="{DynamicResource BorderCheckboxCheckedBrush}"/>
 			<Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}"/>
+		</Style>
+
+		<Style Selector="Button.like-pill-btn">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="CornerRadius" Value="6"/>
+			<Setter Property="Padding" Value="6,2"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="{TemplateBinding Background}"
+					        CornerRadius="{TemplateBinding CornerRadius}"
+					        Padding="{TemplateBinding Padding}">
+						<ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.like-pill-btn:pointerover">
+			<Setter Property="Background" Value="{DynamicResource AccentHeaderBgBrush}"/>
+		</Style>
+		<Style Selector="Button.like-pill-btn.liked">
+			<Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}"/>
 		</Style>
 	</UserControl.Styles>
 
@@ -99,7 +123,7 @@
 		</Border>
 
 		<Border Grid.Column="1" Classes="glass-card" Padding="18" Margin="0,0,16,0">
-			<Grid RowDefinitions="Auto, Auto, Auto, *, Auto">
+			<Grid RowDefinitions="Auto, Auto, Auto, Auto, *, Auto, Auto">
 
 				<Grid Grid.Row="0" ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,12">
 					<TextBlock Grid.Column="0" Text="{Binding CategoryTitle}" FontFamily="{StaticResource MinecraftFont}" FontSize="17" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
@@ -117,13 +141,26 @@
 				         Text="{Binding SearchQuery, Mode=TwoWay}"
 				         Watermark="Поиск по каталогу..."
 				         Classes="modern-input"
-				         Margin="0,0,0,12">
+				         Margin="0,0,0,10">
 					<TextBox.KeyBindings>
-						<KeyBinding Gesture="Enter" Command="{Binding LoadCategoryCommand}"/>
+						<KeyBinding Gesture="Enter" Command="{Binding SearchFromServerCommand}"/>
 					</TextBox.KeyBindings>
 				</TextBox>
 
-				<ProgressBar Grid.Row="2"
+				<Grid Grid.Row="2" ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding IsSkinsSelected}" Margin="0,0,0,10">
+					<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+						<Button Command="{Binding SetSortNewestCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsSortNewest}" Content="Новые" Padding="10,5" FontSize="11.5"/>
+						<Button Command="{Binding SetSortPopularCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsSortPopular}" Content="Популярные" Padding="10,5" FontSize="11.5"/>
+					</StackPanel>
+
+					<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+						<Button Command="{Binding SetModelAllCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsModelAll}" Content="Все" Padding="9,5" FontSize="11.5"/>
+						<Button Command="{Binding SetModelClassicCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsModelClassic}" Content="Classic" Padding="9,5" FontSize="11.5"/>
+						<Button Command="{Binding SetModelSlimCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsModelSlim}" Content="Slim" Padding="9,5" FontSize="11.5"/>
+					</StackPanel>
+				</Grid>
+
+				<ProgressBar Grid.Row="3"
 				             IsIndeterminate="True"
 				             Height="3"
 				             Foreground="{DynamicResource ProgressFgBrush}"
@@ -131,7 +168,7 @@
 				             IsVisible="{Binding IsLoading}"
 				             Margin="0,0,0,10"/>
 
-				<Panel Grid.Row="3">
+				<Panel Grid.Row="4">
 					<StackPanel IsVisible="{Binding EmptyStateMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
 					            HorizontalAlignment="Center"
 					            VerticalAlignment="Center"
@@ -162,10 +199,20 @@
 											</Border>
 
 											<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Margin="0,0,10,0">
-												<TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-												<StackPanel Orientation="Horizontal" Spacing="8">
-													<TextBlock Text="{Binding Author}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11"/>
-													<TextBlock Text="{Binding PriceBadgeText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold"/>
+												<StackPanel Orientation="Horizontal" Spacing="6">
+													<TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="180"/>
+													<Border Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="5" Padding="5,1" VerticalAlignment="Center">
+														<TextBlock Text="{Binding ModelLabel}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="9.5" FontWeight="SemiBold"/>
+													</Border>
+												</StackPanel>
+												<StackPanel Orientation="Horizontal" Spacing="6">
+													<TextBlock Text="{Binding Author}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" VerticalAlignment="Center"/>
+													<Button Click="OnItemLikeClicked"
+													        IsEnabled="{Binding !IsLiking}"
+													        Classes="like-pill-btn"
+													        Classes.liked="{Binding LikedByMe}">
+														<TextBlock Text="{Binding PriceBadgeText}" FontSize="11" FontWeight="SemiBold"/>
+													</Button>
 												</StackPanel>
 											</StackPanel>
 
@@ -184,9 +231,20 @@
 					</ScrollViewer>
 				</Panel>
 
-				<TextBlock Grid.Row="4"
+				<Grid Grid.Row="5" ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding ShowPagination}" Margin="0,10,0,0">
+					<Button Grid.Column="0" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanGoPrevPage}" Classes="pill-action-btn" Padding="12,6">
+						<TextBlock Text="Назад" FontSize="11.5" FontWeight="SemiBold"/>
+					</Button>
+					<TextBlock Grid.Column="1" Text="{Binding PageBadgeText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+					<Button Grid.Column="2" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNextPage}" Classes="pill-action-btn" Padding="12,6">
+						<TextBlock Text="Вперёд" FontSize="11.5" FontWeight="SemiBold"/>
+					</Button>
+				</Grid>
+
+				<TextBlock Grid.Row="6"
 				           Text="{Binding StatusMessage}"
-				           Foreground="{Binding StatusColor}"
+				           Classes="status-text"
+				           Classes.error="{Binding IsStatusError}"
 				           FontSize="11.5"
 				           Margin="0,10,0,0"
 				           IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

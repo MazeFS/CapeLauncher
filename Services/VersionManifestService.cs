@@ -1,17 +1,18 @@
 #nullable enable
 using CapeLandLauncher.Models;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -47,9 +48,9 @@ public sealed class VersionManifestService : IVersionManifestService
 
     private static readonly string[] ManifestUrls =
     {
-        "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json",
         "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
-        "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
+        "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+        "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json"
     };
 
     public VersionManifestService(string sharedPath)
@@ -57,21 +58,7 @@ public sealed class VersionManifestService : IVersionManifestService
         _sharedPath = Path.GetFullPath(sharedPath);
         _cachePath = Path.Combine(_sharedPath, "cache");
         Directory.CreateDirectory(_cachePath);
-
-        var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = true,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            MaxConnectionsPerServer = 16
-        };
-
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(45)
-        };
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0");
+        _httpClient = HttpClientPool.Downloads;
     }
 
     public async Task<List<McVersionEntry>> GetMinecraftVersionsAsync(
@@ -239,14 +226,47 @@ public sealed class VersionManifestService : IVersionManifestService
 
     private async Task<List<LoaderVersionEntry>> FetchNeoForgeVersionsAsync(string mcVersion, CancellationToken ct)
     {
-        var result = new List<LoaderVersionEntry>();
-
         try
         {
-            string json = await GetStringWithFallbackAsync(new[]
+            string json = await GetStringWithTimeoutAsync(
+                "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge",
+                ct);
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("versions", out var versProp) &&
+                versProp.ValueKind == JsonValueKind.Array)
             {
-                $"https://bmclapi2.bangbang93.com/neoforge/list/{Uri.EscapeDataString(mcVersion)}"
-            }, ct);
+                string? prefix = ComputeNeoForgePrefix(mcVersion);
+                var list = new List<LoaderVersionEntry>();
+                foreach (var v in versProp.EnumerateArray())
+                {
+                    string? s = v.GetString();
+                    if (string.IsNullOrWhiteSpace(s)) continue;
+                    if (prefix == null || s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool stable = !s.Contains("beta", StringComparison.OrdinalIgnoreCase) &&
+                                      !s.Contains("alpha", StringComparison.OrdinalIgnoreCase);
+                        list.Add(new LoaderVersionEntry(s, stable));
+                    }
+                }
+                if (list.Count > 0)
+                {
+                    list.Reverse();
+                    return list;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "FetchNeoForgeVersionsAsync:Primary");
+        }
+
+        var result = new List<LoaderVersionEntry>();
+        try
+        {
+            string json = await GetStringWithTimeoutAsync(
+                $"https://bmclapi2.bangbang93.com/neoforge/list/{Uri.EscapeDataString(mcVersion)}",
+                ct);
 
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind == JsonValueKind.Array)
@@ -261,42 +281,7 @@ public sealed class VersionManifestService : IVersionManifestService
                         result.Add(new LoaderVersionEntry(ver, stable));
                     }
                 }
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Catch(ex, "FetchNeoForgeVersionsAsync:Primary");
-        }
-
-        if (result.Count > 0)
-        {
-            result.Reverse();
-            return result;
-        }
-
-        try
-        {
-            string json = await _httpClient.GetStringAsync(
-                "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge", ct);
-
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("versions", out var versProp) &&
-                versProp.ValueKind == JsonValueKind.Array)
-            {
-                string? prefix = ComputeNeoForgePrefix(mcVersion);
-                var list = new List<LoaderVersionEntry>();
-                foreach (var v in versProp.EnumerateArray())
-                {
-                    string? s = v.GetString();
-                    if (string.IsNullOrWhiteSpace(s)) continue;
-                    if (prefix == null || s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        bool stable = !s.Contains("beta", StringComparison.OrdinalIgnoreCase);
-                        list.Add(new LoaderVersionEntry(s, stable));
-                    }
-                }
-                list.Reverse();
-                return list;
+                result.Reverse();
             }
         }
         catch (Exception ex)
@@ -335,37 +320,9 @@ public sealed class VersionManifestService : IVersionManifestService
         var result = new List<LoaderVersionEntry>();
         try
         {
-            string json = await GetStringWithFallbackAsync(new[]
-            {
-                $"https://bmclapi2.bangbang93.com/forge/minecraft/{Uri.EscapeDataString(mcVersion)}"
-            }, ct);
-
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in doc.RootElement.EnumerateArray())
-                {
-                    string? ver = item.TryGetProperty("version", out var vp) ? vp.GetString() : null;
-                    if (!string.IsNullOrWhiteSpace(ver))
-                        result.Add(new LoaderVersionEntry(ver, false));
-                }
-            }
-
-            if (result.Count > 0)
-            {
-                result.Reverse();
-                return result;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Catch(ex, "FetchForgeVersionsAsync:Primary");
-        }
-
-        try
-        {
-            string promoJson = await _httpClient.GetStringAsync(
-                "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json", ct);
+            string promoJson = await GetStringWithTimeoutAsync(
+                "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json",
+                ct);
             using var doc = JsonDocument.Parse(promoJson);
             if (doc.RootElement.TryGetProperty("promos", out var promos))
             {
@@ -381,6 +338,31 @@ public sealed class VersionManifestService : IVersionManifestService
         catch (Exception ex)
         {
             Log.Catch(ex, "FetchForgeVersionsAsync:Promos");
+        }
+
+        if (result.Count > 0) return result;
+
+        try
+        {
+            string json = await GetStringWithTimeoutAsync(
+                $"https://bmclapi2.bangbang93.com/forge/minecraft/{Uri.EscapeDataString(mcVersion)}",
+                ct);
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    string? ver = item.TryGetProperty("version", out var vp) ? vp.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(ver))
+                        result.Add(new LoaderVersionEntry(ver, false));
+                }
+                result.Reverse();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "FetchForgeVersionsAsync:Fallback");
         }
 
         return result;
@@ -414,10 +396,10 @@ public sealed class VersionManifestService : IVersionManifestService
         using var vanillaDoc = JsonDocument.Parse(vanillaJsonContent);
         var root = vanillaDoc.RootElement;
 
-        int requiredJava = 17;
+        int requiredJava = InferJavaMajor(mcVersion.Id);
         if (root.TryGetProperty("javaVersion", out var jvProp) &&
             jvProp.TryGetProperty("majorVersion", out var mvProp) &&
-            mvProp.TryGetInt32(out int parsedJava))
+            mvProp.TryGetInt32(out int parsedJava) && parsedJava >= 8)
         {
             requiredJava = parsedJava;
         }
@@ -537,6 +519,40 @@ public sealed class VersionManifestService : IVersionManifestService
         return new InstalledVersionInfo(finalVersionId, mcVersion.Id, finalMainClass, requiredJava);
     }
 
+    private static int InferJavaMajor(string mcVersion)
+    {
+        if (string.IsNullOrWhiteSpace(mcVersion)) return 17;
+
+        string clean = mcVersion.Trim();
+        var semver = Regex.Match(clean, @"^(\d+)\.(\d+)(?:\.(\d+))?");
+        if (semver.Success &&
+            int.TryParse(semver.Groups[1].Value, out int major) &&
+            int.TryParse(semver.Groups[2].Value, out int minor))
+        {
+            int patch = semver.Groups[3].Success && int.TryParse(semver.Groups[3].Value, out int p) ? p : 0;
+            if (major >= 26) return 25;
+            if (major == 1)
+            {
+                if (minor <= 16) return 8;
+                if (minor <= 19 || (minor == 20 && patch <= 4)) return 17;
+                return 21;
+            }
+        }
+
+        var snap = Regex.Match(clean, @"^(\d{2})w(\d{2})");
+        if (snap.Success &&
+            int.TryParse(snap.Groups[1].Value, out int year) &&
+            int.TryParse(snap.Groups[2].Value, out int week))
+        {
+            if (year < 21 || (year == 21 && week <= 18)) return 8;
+            if (year < 24 || (year == 24 && week <= 13)) return 17;
+            if (year < 26) return 21;
+            return 25;
+        }
+
+        return 17;
+    }
+
     private async Task<(string VersionId, string MainClass)> InstallForgeOrNeoForgeAsync(
         string mcVersion,
         ModLoaderType loaderType,
@@ -568,13 +584,13 @@ public sealed class VersionManifestService : IVersionManifestService
             string[] installerUrls = loaderType == ModLoaderType.NeoForge
                 ? new[]
                 {
-                    $"https://bmclapi2.bangbang93.com/maven/net/neoforged/neoforge/{loaderVersion}/neoforge-{loaderVersion}-installer.jar",
-                    $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{loaderVersion}/neoforge-{loaderVersion}-installer.jar"
+                    $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{loaderVersion}/neoforge-{loaderVersion}-installer.jar",
+                    $"https://bmclapi2.bangbang93.com/maven/net/neoforged/neoforge/{loaderVersion}/neoforge-{loaderVersion}-installer.jar"
                 }
                 : new[]
                 {
-                    $"https://bmclapi2.bangbang93.com/maven/net/minecraftforge/forge/{mcVersion}-{loaderVersion}/forge-{mcVersion}-{loaderVersion}-installer.jar",
-                    $"https://maven.minecraftforge.net/net/minecraftforge/forge/{mcVersion}-{loaderVersion}/forge-{mcVersion}-{loaderVersion}-installer.jar"
+                    $"https://maven.minecraftforge.net/net/minecraftforge/forge/{mcVersion}-{loaderVersion}/forge-{mcVersion}-{loaderVersion}-installer.jar",
+                    $"https://bmclapi2.bangbang93.com/maven/net/minecraftforge/forge/{mcVersion}-{loaderVersion}/forge-{mcVersion}-{loaderVersion}-installer.jar"
                 };
 
             await DownloadWithFallbackAsync(installerUrls, tempInstallerPath, null, ct);
@@ -689,6 +705,7 @@ public sealed class VersionManifestService : IVersionManifestService
         int totalLibs = queue.Count;
         int doneLibs = 0;
         long lastTick = 0;
+        var failed = new ConcurrentBag<string>();
 
         await Parallel.ForEachAsync(
             queue,
@@ -701,13 +718,14 @@ public sealed class VersionManifestService : IVersionManifestService
                     {
                         await DownloadWithFallbackAsync(item.Urls, item.DestPath, item.Sha1, ct);
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {
                         throw;
                     }
                     catch (Exception ex)
                     {
-                        Log.Catch(ex, "DownloadLibrariesBatchAsync:Download");
+                        Log.Catch(ex, $"DownloadLibrariesBatchAsync:{Path.GetFileName(item.DestPath)}");
+                        failed.Add(Path.GetFileName(item.DestPath));
                     }
                 }
 
@@ -721,6 +739,13 @@ public sealed class VersionManifestService : IVersionManifestService
                     progress?.Report((pct, $"Библиотеки ({current}/{totalLibs})..."));
                 }
             });
+
+        if (!failed.IsEmpty)
+        {
+            var sample = string.Join(", ", failed.Distinct(StringComparer.OrdinalIgnoreCase).Take(5));
+            string extra = failed.Count > 5 ? $" и ещё {failed.Count - 5}" : string.Empty;
+            throw new Exception($"Не удалось скачать библиотеки: {sample}{extra}. Проверьте подключение к интернету и попробуйте снова.");
+        }
     }
 
     private async Task DownloadAssetsAsync(
@@ -862,8 +887,8 @@ public sealed class VersionManifestService : IVersionManifestService
             string[] urls =
             {
                 baseRepo + relPath,
-                "https://bmclapi2.bangbang93.com/maven/" + relPath,
-                "https://repo1.maven.org/maven2/" + relPath
+                "https://repo1.maven.org/maven2/" + relPath,
+                "https://bmclapi2.bangbang93.com/maven/" + relPath
             };
 
             queue.Add((urls, destPath, size, sha1));
@@ -888,27 +913,33 @@ public sealed class VersionManifestService : IVersionManifestService
 
     private static string[] BuildMojangMirrors(string originalUrl)
     {
-        var list = new List<string>(4);
+        var list = new List<string>(4) { originalUrl };
 
-        if (originalUrl.StartsWith("https://launchermeta.mojang.com/", StringComparison.OrdinalIgnoreCase))
+        if (originalUrl.StartsWith("https://libraries.minecraft.net/", StringComparison.OrdinalIgnoreCase))
+        {
+            string rel = originalUrl["https://libraries.minecraft.net/".Length..];
+            list.Add("https://repo1.maven.org/maven2/" + rel);
+            list.Add("https://bmclapi2.bangbang93.com/maven/" + rel);
+        }
+        else if (originalUrl.StartsWith("https://launchermeta.mojang.com/", StringComparison.OrdinalIgnoreCase))
             list.Add("https://bmclapi2.bangbang93.com/" + originalUrl["https://launchermeta.mojang.com/".Length..]);
         else if (originalUrl.StartsWith("https://piston-meta.mojang.com/", StringComparison.OrdinalIgnoreCase))
             list.Add("https://bmclapi2.bangbang93.com/" + originalUrl["https://piston-meta.mojang.com/".Length..]);
         else if (originalUrl.StartsWith("https://piston-data.mojang.com/", StringComparison.OrdinalIgnoreCase))
             list.Add("https://bmclapi2.bangbang93.com/" + originalUrl["https://piston-data.mojang.com/".Length..]);
-        else if (originalUrl.StartsWith("https://libraries.minecraft.net/", StringComparison.OrdinalIgnoreCase))
-            list.Add("https://bmclapi2.bangbang93.com/maven/" + originalUrl["https://libraries.minecraft.net/".Length..]);
         else if (originalUrl.StartsWith("https://maven.minecraftforge.net/", StringComparison.OrdinalIgnoreCase))
             list.Add("https://bmclapi2.bangbang93.com/maven/" + originalUrl["https://maven.minecraftforge.net/".Length..]);
         else if (originalUrl.StartsWith("https://maven.neoforged.net/releases/", StringComparison.OrdinalIgnoreCase))
             list.Add("https://bmclapi2.bangbang93.com/maven/" + originalUrl["https://maven.neoforged.net/releases/".Length..]);
 
-        list.Add(originalUrl);
-
-        if (originalUrl.StartsWith("https://libraries.minecraft.net/", StringComparison.OrdinalIgnoreCase))
-            list.Add("https://repo1.maven.org/maven2/" + originalUrl["https://libraries.minecraft.net/".Length..]);
-
         return list.ToArray();
+    }
+
+    private async Task<string> GetStringWithTimeoutAsync(string url, CancellationToken cancellationToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(15));
+        return await _httpClient.GetStringAsync(url, cts.Token);
     }
 
     private async Task<string> GetStringWithFallbackAsync(string[] urls, CancellationToken cancellationToken)
@@ -918,9 +949,7 @@ public sealed class VersionManifestService : IVersionManifestService
         {
             try
             {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(15));
-                return await _httpClient.GetStringAsync(url, cts.Token);
+                return await GetStringWithTimeoutAsync(url, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

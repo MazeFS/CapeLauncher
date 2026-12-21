@@ -604,7 +604,12 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 string raw = Path.GetFileNameWithoutExtension(entry);
                 if (raw.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
                     raw = Path.GetFileNameWithoutExtension(raw);
-                normalizedNames.Add(NormalizeToken(raw));
+                string stripped = System.Text.RegularExpressions.Regex.Replace(
+                    raw,
+                    @"[-_+](?:mc|fabric|quilt|neoforge|forge|v)?[-_+.a-z]*\d.*$",
+                    string.Empty,
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                normalizedNames.Add(NormalizeToken(string.IsNullOrWhiteSpace(stripped) ? raw : stripped));
             }
         }
 
@@ -636,8 +641,8 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         foreach (string fileToken in normalizedNames)
         {
             if (string.IsNullOrEmpty(fileToken)) continue;
-            if ((!string.IsNullOrEmpty(normSlug) && fileToken.Contains(normSlug, StringComparison.Ordinal)) ||
-                (!string.IsNullOrEmpty(normTitle) && fileToken.Contains(normTitle, StringComparison.Ordinal)))
+            if ((!string.IsNullOrEmpty(normSlug) && string.Equals(fileToken, normSlug, StringComparison.Ordinal)) ||
+                (!string.IsNullOrEmpty(normTitle) && string.Equals(fileToken, normTitle, StringComparison.Ordinal)))
             {
                 return true;
             }
@@ -969,6 +974,5 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         var oldIcon = IconPreview;
         IconPreview = null;
         oldIcon?.Dispose();
-        _thumbHttpClient?.Dispose();
     }
 }

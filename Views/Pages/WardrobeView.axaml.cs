@@ -28,4 +28,11 @@ public partial class WardrobeView : UserControl
             vm.EquipItemCommand.Execute(item);
         }
     }
+    private void OnItemLikeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is WardrobeViewModel vm && sender is Control { DataContext: WardrobeItemViewModel item })
+        {
+            vm.ToggleLikeCommand.Execute(item);
+        }
+    }
 }
