@@ -63,7 +63,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private string[] _emotesUrls = { $"{BaseReleaseUrl}/emotes.zip" };
     private string[] _shadersUrls = { $"{BaseReleaseUrl}/shaderpacks.zip" };
     private string[] _resourcesUrls = { $"{BaseReleaseUrl}/resourcepacks.zip" };
-
+    public IModpackService ModpackService { get; }
     public string GamePath { get; }
     public IAuthService AuthService { get; }
     public IInstanceService InstanceService { get; }
@@ -166,10 +166,12 @@ public sealed partial class MainViewModel : ViewModelBase
         IInstanceService instanceService,
         IVersionManifestService versionManifestService,
         IModrinthService modrinthService,
+        IModpackService modpackService,
         IMinecraftLauncherService launcherService,
         IModManagerService modManagerService,
         IServiceProvider serviceProvider)
     {
+        ModpackService = modpackService;
         _serviceProvider = serviceProvider;
         _httpClient = HttpClientPool.Shared;
 
@@ -189,7 +191,7 @@ public sealed partial class MainViewModel : ViewModelBase
             "1.0.0",
             "capeland-skins-1.0.0.jar",
             new[] { "https://gitlab.com/MazeFS/capelauncher/-/raw/main/capeland-skins-1.0.0.jar?ref_type=heads&inline=false" },
-            SupportedMcPrefix: "26."));
+            SupportedMcPrefix: "26.1.2"));
 
         InitSystemRamBounds();
         LoadSettings();
@@ -338,7 +340,17 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     public void RefreshProfiles() => _profilesPage?.ReloadProfiles();
-    public void RefreshActiveInstanceUi() => _homePage?.RefreshActiveInstanceInfo();
+    public void RefreshActiveInstanceUi()
+    {
+        if (ActiveInstance != null)
+        {
+            var fresh = InstanceService.LoadAllInstances(includeHidden: true)
+                .FirstOrDefault(i => string.Equals(i.Id, ActiveInstance.Id, StringComparison.OrdinalIgnoreCase));
+            if (fresh != null)
+                ActiveInstance = fresh;
+        }
+        _homePage?.RefreshActiveInstanceInfo();
+    }
 
     public void MarkTutorialCompleted()
     {
@@ -1392,13 +1404,29 @@ public sealed partial class MainViewModel : ViewModelBase
     private static bool AreManifestFilesPresent(string manifestPath, string targetFolder)
     {
         if (!File.Exists(manifestPath) || !Directory.Exists(targetFolder)) return false;
+
         var entries = File.ReadAllLines(manifestPath)
             .Select(l => l.Trim())
             .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Where(l =>
+                !l.StartsWith("capeland-skins-", StringComparison.OrdinalIgnoreCase) &&
+                !l.StartsWith("capeguard", StringComparison.OrdinalIgnoreCase) &&
+                !l.StartsWith("CustomSkinLoader", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         if (entries.Count == 0) return false;
-        return entries.All(name => File.Exists(Path.Combine(targetFolder, name)));
+
+        foreach (string name in entries)
+        {
+            string fullPath = Path.Combine(targetFolder, name);
+            if (!File.Exists(fullPath) && !File.Exists(fullPath + ".disabled"))
+            {
+                Log.Warn($"[OfficialMods] Missing manifest file '{name}' in '{targetFolder}'");
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void RemoveManifestFiles(string manifestPath, string targetFolder)

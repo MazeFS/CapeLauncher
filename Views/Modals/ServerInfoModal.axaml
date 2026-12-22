@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:modals="clr-namespace:CapeLandLauncher.ViewModels.Modals"
-             xmlns:md="https://github.com/whistyun/Markdown.Avalonia"
              x:Class="CapeLandLauncher.Views.Modals.ServerInfoModal"
              x:DataType="modals:ServerInfoModalViewModel">
 
@@ -10,8 +9,8 @@
 	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
-	        Width="740"
-	        Height="470"
+	        Width="420"
+	        Height="390"
 	        Padding="24">
 		<Grid RowDefinitions="Auto, *">
 
@@ -22,31 +21,31 @@
 				</Button>
 			</Grid>
 
-			<Grid Grid.Row="1" ColumnDefinitions="1.25*, 0.85*">
-				<Border Grid.Column="0" Background="{DynamicResource BgCardBrush}" CornerRadius="16" Padding="18" Margin="0,0,14,0">
-					<Grid RowDefinitions="Auto, *">
-						<TextBlock Grid.Row="0" Text="НОВОСТИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" Margin="0,0,0,10"/>
-						<md:MarkdownScrollViewer Grid.Row="1" Markdown="{Binding Main.ServerNews}" TextElement.FontSize="12" Opacity="0.80"/>
+			<Border Grid.Row="1" Background="{DynamicResource BgCardBrush}" CornerRadius="16" Padding="18">
+				<Grid RowDefinitions="Auto, Auto, *">
+					<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,8">
+						<TextBlock Grid.Column="0" Text="ОНЛАЙН" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center"/>
+						<Border Grid.Column="1" Background="{DynamicResource AccentHeaderBgBrush}" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="9,3">
+							<TextBlock Text="{Binding Main.OnlineCountText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold"/>
+						</Border>
 					</Grid>
-				</Border>
 
-				<Border Grid.Column="1" Background="{DynamicResource BgCardBrush}" CornerRadius="16" Padding="18">
-					<Grid RowDefinitions="Auto, Auto, *">
-						<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,8">
-							<TextBlock Grid.Column="0" Text="ОНЛАЙН" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center"/>
-							<Border Grid.Column="1" Background="{DynamicResource AccentHeaderBgBrush}" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="9,3">
-								<TextBlock Text="{Binding Main.OnlineCountText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold"/>
-							</Border>
-						</Grid>
+					<StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7" Margin="0,0,0,14">
+						<Ellipse Width="7" Height="7" Fill="{DynamicResource StatusSuccessBrush}" IsVisible="{Binding Main.IsServerOnline}" VerticalAlignment="Center"/>
+						<Ellipse Width="7" Height="7" Fill="{DynamicResource TextSubtleBrush}" IsVisible="{Binding !Main.IsServerOnline}" VerticalAlignment="Center"/>
+						<TextBlock Text="{Binding Main.ServerStateText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"/>
+					</StackPanel>
 
-						<StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7" Margin="0,0,0,14">
-							<Ellipse Width="7" Height="7" Fill="{DynamicResource StatusSuccessBrush}" IsVisible="{Binding Main.IsServerOnline}" VerticalAlignment="Center"/>
-							<Ellipse Width="7" Height="7" Fill="{DynamicResource TextSubtleBrush}" IsVisible="{Binding !Main.IsServerOnline}" VerticalAlignment="Center"/>
-							<TextBlock Text="{Binding Main.ServerStateText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"/>
-						</StackPanel>
+					<Panel Grid.Row="2">
+						<TextBlock Text="Сейчас на сервере никого нет"
+						           IsVisible="{Binding !Main.HasOnlineHeads}"
+						           Foreground="{DynamicResource TextSubtleBrush}"
+						           FontSize="12"
+						           HorizontalAlignment="Center"
+						           VerticalAlignment="Center"/>
 
-						<ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-							<ItemsControl ItemsSource="{Binding Main.OnlinePlayerHeads}" IsVisible="{Binding Main.HasOnlineHeads}">
+						<ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding Main.HasOnlineHeads}">
+							<ItemsControl ItemsSource="{Binding Main.OnlinePlayerHeads}">
 								<ItemsControl.ItemsPanel>
 									<ItemsPanelTemplate>
 										<WrapPanel Orientation="Horizontal"/>
@@ -54,16 +53,16 @@
 								</ItemsControl.ItemsPanel>
 								<ItemsControl.ItemTemplate>
 									<DataTemplate>
-										<Border CornerRadius="6" Width="30" Height="30" Margin="0,0,6,6" ClipToBounds="True" BorderBrush="{DynamicResource AccentHeaderBorderHoverBrush}" BorderThickness="1">
+										<Border CornerRadius="6" Width="32" Height="32" Margin="0,0,6,6" ClipToBounds="True" BorderBrush="{DynamicResource AccentHeaderBorderHoverBrush}" BorderThickness="1">
 											<Image Source="{Binding}" Stretch="Uniform"/>
 										</Border>
 									</DataTemplate>
 								</ItemsControl.ItemTemplate>
 							</ItemsControl>
 						</ScrollViewer>
-					</Grid>
-				</Border>
-			</Grid>
+					</Panel>
+				</Grid>
+			</Border>
 		</Grid>
 	</Border>
 </UserControl>

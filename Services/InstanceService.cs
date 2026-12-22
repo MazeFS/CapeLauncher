@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Platform;
 
 namespace CapeLandLauncher.Services;
 
@@ -81,6 +82,49 @@ public sealed class InstanceService : IInstanceService
             })
             .OrderByDescending(File.GetLastWriteTimeUtc)
             .ToList();
+    }
+    public IReadOnlyList<Uri> GetBuiltInIconAssets()
+    {
+        try
+        {
+            var assetsRoot = new Uri("avares://CapeLandLauncher/Assets");
+            return AssetLoader.GetAssets(assetsRoot, null)
+                .Where(u => u.AbsolutePath.Contains("/Assets/Icons/", StringComparison.OrdinalIgnoreCase))
+                .Where(u =>
+                {
+                    string ext = Path.GetExtension(u.AbsolutePath).ToLowerInvariant();
+                    return ext is ".png" or ".jpg" or ".jpeg" or ".webp";
+                })
+                .OrderBy(u => u.AbsolutePath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "InstanceService:GetBuiltInIconAssets");
+            return Array.Empty<Uri>();
+        }
+    }
+
+    public Stream? OpenInstanceIconStream(InstanceConfig instance)
+    {
+        string? customPath = ResolveCustomIconFullPath(instance);
+        if (!string.IsNullOrEmpty(customPath))
+            return File.OpenRead(customPath);
+
+        if (!string.IsNullOrWhiteSpace(instance.IconKey) &&
+            instance.IconKey.StartsWith("preset:", StringComparison.OrdinalIgnoreCase))
+        {
+            string fileName = Uri.UnescapeDataString(Path.GetFileName(instance.IconKey["preset:".Length..]));
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                var presetUri = new Uri($"avares://CapeLandLauncher/Assets/Icons/{Uri.EscapeDataString(fileName)}");
+                if (AssetLoader.Exists(presetUri))
+                    return AssetLoader.Open(presetUri);
+            }
+        }
+
+        var defaultUri = new Uri("avares://CapeLandLauncher/Assets/logo.png");
+        return AssetLoader.Exists(defaultUri) ? AssetLoader.Open(defaultUri) : null;
     }
 
     public List<InstanceConfig> LoadAllInstances(bool includeHidden = false)
@@ -359,7 +403,6 @@ public sealed class InstanceService : IInstanceService
         IProgress<(double Percent, string Status)>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        string instanceDir = GetInstanceDirectory(instance.Id);
         string modsDir = GetModsDirectory(instance.Id);
         Directory.CreateDirectory(modsDir);
 
@@ -370,96 +413,26 @@ public sealed class InstanceService : IInstanceService
             return;
         }
 
-        bool needsSkins = instance.IsOfficialServer || instance.EnableCapeLandSkins;
+        // Мод скинов CapeLand ставится ТОЛЬКО на официальную сборку CapeLand
+        bool needsSkins = instance.IsOfficialServer;
         bool needsGuard = instance.IsOfficialServer || instance.RequireCapeGuard;
 
         if (!needsSkins)
         {
+            // Автоматически вычищаем capeland-skins из кастомных сборок
             RemoveManagedModKey(instance, modsDir, "skins");
             CleanupPrefixFiles(modsDir, "capeland-skins-", null);
             CleanupPrefixFiles(modsDir, "CustomSkinLoader", null);
-        }
-        else if (IsModernCapeLandSkinVersion(instance.MinecraftVersion))
-        {
-            CleanupPrefixFiles(modsDir, "CustomSkinLoader", null);
-            await SyncSingleManagedModAsync(instance, modsDir, "skins", true, availableMods, progress, cancellationToken);
         }
         else
         {
-            RemoveManagedModKey(instance, modsDir, "skins");
-            CleanupPrefixFiles(modsDir, "capeland-skins-", null);
-            await EnsureLegacyCustomSkinLoaderAsync(instance, instanceDir, modsDir, modrinthService, progress, cancellationToken);
+            CleanupPrefixFiles(modsDir, "CustomSkinLoader", null);
+            await SyncSingleManagedModAsync(instance, modsDir, "skins", true, availableMods, progress, cancellationToken);
         }
 
         await SyncSingleManagedModAsync(instance, modsDir, "capeguard", needsGuard, availableMods, progress, cancellationToken);
 
         SaveInstance(instance);
-    }
-
-    private static bool IsModernCapeLandSkinVersion(string mcVersion)
-    {
-        string[] parts = mcVersion.Trim().Split('.');
-        if (parts.Length >= 1 && int.TryParse(parts[0], out int major))
-        {
-            return major >= 26;
-        }
-        return false;
-    }
-
-    private async Task EnsureLegacyCustomSkinLoaderAsync(
-        InstanceConfig instance,
-        string instanceDir,
-        string modsDir,
-        IModrinthService? modrinthService,
-        IProgress<(double Percent, string Status)>? progress,
-        CancellationToken cancellationToken)
-    {
-        string cslDir = Path.Combine(instanceDir, "CustomSkinLoader");
-        Directory.CreateDirectory(cslDir);
-        string cslConfigPath = Path.Combine(cslDir, "CustomSkinLoader.json");
-
-        string configJson = "{\n" +
-                            "  \"enable\": true,\n" +
-                            "  \"loadlist\": [\n" +
-                            "    {\n" +
-                            "      \"name\": \"CapeLand\",\n" +
-                            "      \"type\": \"Legacy\",\n" +
-                            "      \"skin\": \"https://capeland.ru/skins/{USERNAME}.png\",\n" +
-                            "      \"cape\": \"https://capeland.ru/capes/{USERNAME}.png\"\n" +
-                            "    }\n" +
-                            "  ]\n" +
-                            "}\n";
-
-        if (!File.Exists(cslConfigPath))
-        {
-            await File.WriteAllTextAsync(cslConfigPath, configJson, new UTF8Encoding(false), cancellationToken);
-        }
-
-        bool hasCslJar = Directory.GetFiles(modsDir, "CustomSkinLoader*.jar").Length > 0;
-        if (hasCslJar || modrinthService == null) return;
-
-        try
-        {
-            string loaderStr = instance.LoaderType.ToString().ToLowerInvariant();
-            var versionInfo = await modrinthService.GetCompatibleVersionAsync(
-                "customskinloader",
-                instance.MinecraftVersion,
-                loaderStr,
-                ModrinthProjectType.Mod,
-                cancellationToken);
-
-            if (versionInfo != null)
-            {
-                string destPath = Path.Combine(modsDir, versionInfo.FileName);
-                progress?.Report((0, $"Скачивание CustomSkinLoader для {instance.MinecraftVersion}..."));
-                await _modManager.DownloadFileAsync(versionInfo.DownloadUrl, destPath, null, cancellationToken);
-                instance.InstalledManagedMods["skins"] = versionInfo.FileName;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Catch(ex, "EnsureLegacyCustomSkinLoaderAsync:DownloadCSL");
-        }
     }
 
     private async Task SyncSingleManagedModAsync(

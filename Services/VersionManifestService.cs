@@ -1103,7 +1103,62 @@ public sealed class VersionManifestService : IVersionManifestService
 
         return allowed;
     }
+    public static bool IsLoaderSupported(ModLoaderType loaderType, string? mcVersion)
+    {
+        if (loaderType == ModLoaderType.Vanilla) return true;
+        if (string.IsNullOrWhiteSpace(mcVersion)) return false;
 
+        string clean = mcVersion.Trim().ToLowerInvariant();
+
+        if (clean.StartsWith("rd-", StringComparison.Ordinal) ||
+            clean.StartsWith("c0.", StringComparison.Ordinal) ||
+            clean.StartsWith("in-", StringComparison.Ordinal) ||
+            clean.StartsWith("inf-", StringComparison.Ordinal) ||
+            clean.StartsWith("a1.", StringComparison.Ordinal) ||
+            clean.StartsWith("b1.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var semver = Regex.Match(clean, @"^(\d+)\.(\d+)(?:\.(\d+))?");
+        if (semver.Success &&
+            int.TryParse(semver.Groups[1].Value, out int major) &&
+            int.TryParse(semver.Groups[2].Value, out int minor))
+        {
+            int patch = semver.Groups[3].Success && int.TryParse(semver.Groups[3].Value, out int p) ? p : 0;
+
+            if (major >= 26) return true;
+            if (major == 1)
+            {
+                if (minor == 0) return false;
+                return loaderType switch
+                {
+                    ModLoaderType.Forge => minor >= 1,
+                    ModLoaderType.Fabric => minor >= 14,
+                    ModLoaderType.Quilt => minor >= 14,
+                    ModLoaderType.NeoForge => minor > 20 || (minor == 20 && patch >= 1),
+                    _ => true
+                };
+            }
+        }
+
+        var snap = Regex.Match(clean, @"^(\d{2})w(\d{2})");
+        if (snap.Success &&
+            int.TryParse(snap.Groups[1].Value, out int year) &&
+            int.TryParse(snap.Groups[2].Value, out int week))
+        {
+            if (year < 18 || (year == 18 && week < 43)) return false;
+            return loaderType switch
+            {
+                ModLoaderType.Fabric => true,
+                ModLoaderType.Quilt => true,
+                ModLoaderType.NeoForge => year >= 24,
+                _ => false
+            };
+        }
+
+        return false;
+    }
     private static bool TryMavenToRelativePath(string coordinate, out string relativePath)
     {
         relativePath = string.Empty;

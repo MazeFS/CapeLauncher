@@ -126,6 +126,7 @@ public sealed class Skin3DControl : Panel
 
     private readonly Stopwatch _animClock = Stopwatch.StartNew();
     private double _lastFrameTime;
+    private double _lastRenderSec;
     private double _inspectStartTime;
     private readonly Random _rng = new();
 
@@ -239,11 +240,14 @@ public sealed class Skin3DControl : Panel
         {
             _topLevel.PointerMoved += OnTopLevelPointerMoved;
             _topLevel.PointerExited += OnTopLevelPointerExited;
+            if (_topLevel is Window win)
+                win.PropertyChanged += OnHostWindowPropertyChanged;
         }
 
         _skinBitmap ??= DecodeBytes(SkinBytes) ?? CreateProceduralSteveBitmap();
         _capeBitmap ??= DecodeBytes(CapeBytes);
         _lastFrameTime = _animClock.Elapsed.TotalSeconds;
+        _lastRenderSec = 0;
         RenderFrame();
         ScheduleNextFrame();
     }
@@ -258,6 +262,8 @@ public sealed class Skin3DControl : Panel
         {
             _topLevel.PointerMoved -= OnTopLevelPointerMoved;
             _topLevel.PointerExited -= OnTopLevelPointerExited;
+            if (_topLevel is Window win)
+                win.PropertyChanged -= OnHostWindowPropertyChanged;
             _topLevel = null;
         }
 
@@ -274,6 +280,19 @@ public sealed class Skin3DControl : Panel
         _skinBitmap = null;
         _capeBitmap?.Dispose();
         _capeBitmap = null;
+    }
+
+    private void OnHostWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == Window.WindowStateProperty &&
+            sender is Window win &&
+            win.WindowState != WindowState.Minimized &&
+            IsRenderingActive &&
+            IsVisible)
+        {
+            _lastFrameTime = _animClock.Elapsed.TotalSeconds;
+            ScheduleNextFrame();
+        }
     }
 
     private void OnTopLevelPointerMoved(object? sender, PointerEventArgs e)
@@ -337,8 +356,10 @@ public sealed class Skin3DControl : Panel
 
     private void ScheduleNextFrame()
     {
-        if (!_isAttached || _frameScheduled || !IsRenderingActive) return;
-        var topLevel = TopLevel.GetTopLevel(this);
+        if (!_isAttached || _frameScheduled || !IsRenderingActive || !IsVisible) return;
+        if (_topLevel is Window win && win.WindowState == WindowState.Minimized) return;
+
+        var topLevel = _topLevel ?? TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
 
         _frameScheduled = true;
@@ -348,9 +369,22 @@ public sealed class Skin3DControl : Panel
     private void OnAnimationFrame(TimeSpan _)
     {
         _frameScheduled = false;
-        if (!_isAttached || !IsRenderingActive) return;
+        if (!_isAttached || !IsRenderingActive || !IsVisible) return;
+        if (_topLevel is Window win && win.WindowState == WindowState.Minimized) return;
 
-        RenderFrame();
+        double now = _animClock.Elapsed.TotalSeconds;
+        bool isHighActivity =
+            _isDragging ||
+            _currentMode != SkinAnimationMode.Idle ||
+            (TrackMouse && (now - _lastMouseMoveSec) < 1.5);
+
+        double minInterval = isHighActivity ? (1.0 / 60.0) : (1.0 / 24.0);
+        if (now - _lastRenderSec >= minInterval)
+        {
+            _lastRenderSec = now;
+            RenderFrame();
+        }
+
         ScheduleNextFrame();
     }
 
@@ -399,7 +433,7 @@ public sealed class Skin3DControl : Panel
 
     private void UpdateAnimations(double nowSec)
     {
-        float dt = (float)Math.Clamp(nowSec - _lastFrameTime, 0.001, 0.05);
+        float dt = (float)Math.Clamp(nowSec - _lastFrameTime, 0.001, 0.1);
         _lastFrameTime = nowSec;
         float t = (float)nowSec;
 

@@ -34,7 +34,7 @@
 			<Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
 		</Style>
 		<Style Selector="Button.manage-side-btn.active">
-			<Setter Property="Background" Value="{DynamicResource AccentPrimaryStart}"/>
+			<Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}"/>
 			<Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}"/>
 		</Style>
 	</UserControl.Styles>
@@ -54,7 +54,7 @@
 			        CornerRadius="16"
 			        Padding="12"
 			        Margin="0,0,18,0">
-				<Grid RowDefinitions="Auto, *, Auto">
+				<Grid RowDefinitions="Auto, *, Auto, Auto">
 					<StackPanel Grid.Row="0" Spacing="8" Margin="0,2,0,16" HorizontalAlignment="Center">
 						<Button Click="OnPickIconClicked"
 						        Background="{DynamicResource AccentHeaderBgBrush}"
@@ -91,6 +91,18 @@
 					</StackPanel>
 
 					<Button Grid.Row="2"
+					        Click="OnShareMrpackClicked"
+					        IsEnabled="{Binding !IsExporting}"
+					        Classes="pill-action-btn"
+					        Padding="10,8"
+					        Margin="0,0,0,8"
+					        HorizontalAlignment="Stretch"
+					        HorizontalContentAlignment="Center"
+					        ToolTip.Tip="Экспортировать сборку в .mrpack для друзей">
+						<TextBlock Text="Поделиться" FontSize="11.5" FontWeight="SemiBold"/>
+					</Button>
+
+					<Button Grid.Row="3"
 					        Command="{Binding OpenInstanceFolderCommand}"
 					        Classes="pill-action-btn"
 					        Padding="10,8"
@@ -130,11 +142,11 @@
 									</Grid>
 									<CheckBox IsChecked="{Binding EnableCapeLandSkins, Mode=TwoWay}"
 									          IsEnabled="{Binding IsCustomInstance}"
-									          Content="Синхронизация скинов CapeLand (автоустановка мода)"
+									          Content="Синхронизация скинов CapeLand"
 									          Classes="mc-check"/>
 
 									<StackPanel Spacing="6" IsVisible="{Binding HasSavedIcons}">
-										<TextBlock Text="ИКОНКИ ИЗ ПАПКИ ICONS" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10"/>
+										<TextBlock Text="ГОТОВЫЕ ИКОНКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10"/>
 										<ItemsControl ItemsSource="{Binding SavedIcons}">
 											<ItemsControl.ItemsPanel>
 												<ItemsPanelTemplate>
@@ -161,7 +173,7 @@
 									</StackPanel>
 
 									<Button Command="{Binding ClearCustomIconCommand}" Classes="pill-action-btn" HorizontalAlignment="Left" Padding="12,7">
-										<TextBlock Text="Сбросить иконку на стандартную" FontSize="11.5"/>
+										<TextBlock Text="Сбросить иконку" FontSize="11.5"/>
 									</Button>
 								</StackPanel>
 							</Border>
@@ -226,10 +238,10 @@
 								</Grid>
 
 								<WrapPanel Orientation="Horizontal" IsEnabled="{Binding IsCustomInstance}" Margin="0,4,0,0">
-									<RadioButton IsChecked="{Binding IsFabricSelected, Mode=TwoWay}" Content="Fabric" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
-									<RadioButton IsChecked="{Binding IsQuiltSelected, Mode=TwoWay}" Content="Quilt" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
-									<RadioButton IsChecked="{Binding IsNeoForgeSelected, Mode=TwoWay}" Content="NeoForge" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
-									<RadioButton IsChecked="{Binding IsForgeSelected, Mode=TwoWay}" Content="Forge" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsFabricSelected, Mode=TwoWay}" IsEnabled="{Binding CanUseFabric}" Content="Fabric" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsQuiltSelected, Mode=TwoWay}" IsEnabled="{Binding CanUseQuilt}" Content="Quilt" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsNeoForgeSelected, Mode=TwoWay}" IsEnabled="{Binding CanUseNeoForge}" Content="NeoForge" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
+									<RadioButton IsChecked="{Binding IsForgeSelected, Mode=TwoWay}" IsEnabled="{Binding CanUseForge}" Content="Forge" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,14,4"/>
 									<RadioButton IsChecked="{Binding IsVanillaSelected, Mode=TwoWay}" Content="Vanilla" Foreground="{DynamicResource TextSecondaryBrush}" GroupName="ManageLoader" Margin="0,0,0,4"/>
 								</WrapPanel>
 
@@ -270,7 +282,7 @@
 								        Classes="pill-action-btn"
 								        HorizontalAlignment="Left"
 								        Padding="14,9">
-									<TextBlock Text="Проверить / скачать ядро" FontSize="12.5" FontWeight="SemiBold"/>
+									<TextBlock Text="Проверить ядро" FontSize="12.5" FontWeight="SemiBold"/>
 								</Button>
 							</StackPanel>
 						</Border>
@@ -283,16 +295,45 @@
 							        Classes="pill-action-btn"
 							        Background="{DynamicResource BtnIconSaveBgBrush}"
 							        BorderBrush="{DynamicResource BtnIconSaveBgBrush}"
-							        Padding="14,8">
-								<TextBlock Text="{Binding ModToggleText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
+							        Width="36"
+							        Height="36"
+							        Padding="0"
+							        ToolTip.Tip="{Binding ModToggleText}">
+								<Panel>
+									<PathIcon IsVisible="{Binding !IsModrinthPanelOpen}"
+									          Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"
+									          Width="15" Height="15"
+									          Foreground="{DynamicResource TextOnAccentBrush}"/>
+									<PathIcon IsVisible="{Binding IsModrinthPanelOpen}"
+									          Data="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"
+									          Width="15" Height="15"
+									          Foreground="{DynamicResource TextOnAccentBrush}"/>
+								</Panel>
 							</Button>
 
-							<Button Grid.Column="2" Command="{Binding RefreshModsCommand}" Classes="pill-action-btn" Padding="12,8" Margin="0,0,8,0">
-								<TextBlock Text="Обновить" FontSize="12"/>
+							<Button Grid.Column="2"
+							        Command="{Binding RefreshModsCommand}"
+							        Classes="pill-action-btn"
+							        Width="36"
+							        Height="36"
+							        Padding="0"
+							        Margin="0,0,8,0"
+							        ToolTip.Tip="Обновить">
+								<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
+								          Width="15" Height="15"
+								          Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
 
-							<Button Grid.Column="3" Command="{Binding OpenModsFolderCommand}" Classes="pill-action-btn" Padding="12,8">
-								<TextBlock Text="Папка mods" FontSize="12"/>
+							<Button Grid.Column="3"
+							        Command="{Binding OpenModsFolderCommand}"
+							        Classes="pill-action-btn"
+							        Width="36"
+							        Height="36"
+							        Padding="0"
+							        ToolTip.Tip="Папка mods">
+								<PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z"
+								          Width="15" Height="15"
+								          Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
 						</Grid>
 
@@ -343,7 +384,7 @@
 							<Grid Grid.Row="1" ColumnDefinitions="*, Auto" Margin="0,0,0,10">
 								<TextBox Grid.Column="0"
 								         Text="{Binding ModrinthQuery, Mode=TwoWay}"
-								         Watermark="Поиск на Modrinth (Sodium, Iris, Complementary)..."
+								         Watermark="Поиск..."
 								         Classes="modern-input"
 								         Margin="0,0,8,0">
 									<TextBox.KeyBindings>
@@ -403,8 +444,18 @@
 					</Grid>
 
 					<Grid IsVisible="{Binding IsWorldsTab}" RowDefinitions="Auto, *">
-						<Button Grid.Row="0" Command="{Binding RefreshWorldsCommand}" Classes="pill-action-btn" HorizontalAlignment="Left" Padding="12,7" Margin="0,0,0,10">
-							<TextBlock Text="Обновить список миров" FontSize="12"/>
+						<Button Grid.Row="0"
+						        Command="{Binding RefreshWorldsCommand}"
+						        Classes="pill-action-btn"
+						        HorizontalAlignment="Left"
+						        Width="36"
+						        Height="36"
+						        Padding="0"
+						        Margin="0,0,0,10"
+						        ToolTip.Tip="Обновить список миров">
+							<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
+							          Width="15" Height="15"
+							          Foreground="{DynamicResource TextPrimaryBrush}"/>
 						</Button>
 
 						<ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -438,11 +489,25 @@
 
 					<Grid IsVisible="{Binding IsLogsTab}" RowDefinitions="Auto, *">
 						<StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
-							<Button Command="{Binding RefreshLogsCommand}" Classes="pill-action-btn" Padding="12,7">
-								<TextBlock Text="Обновить лог" FontSize="12"/>
+							<Button Command="{Binding RefreshLogsCommand}"
+							        Classes="pill-action-btn"
+							        Width="36"
+							        Height="36"
+							        Padding="0"
+							        ToolTip.Tip="Обновить лог">
+								<PathIcon Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
+								          Width="15" Height="15"
+								          Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
-							<Button Command="{Binding OpenLogsFolderCommand}" Classes="pill-action-btn" Padding="12,7">
-								<TextBlock Text="Папка logs" FontSize="12"/>
+							<Button Command="{Binding OpenLogsFolderCommand}"
+							        Classes="pill-action-btn"
+							        Width="36"
+							        Height="36"
+							        Padding="0"
+							        ToolTip.Tip="Папка logs">
+								<PathIcon Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z"
+								          Width="15" Height="15"
+								          Foreground="{DynamicResource TextPrimaryBrush}"/>
 							</Button>
 						</StackPanel>
 
@@ -463,7 +528,8 @@
 
 				<TextBlock Grid.Row="2"
 				           Text="{Binding StatusMessage}"
-				           Foreground="{Binding StatusColor}"
+				           Classes="status-text"
+				           Classes.error="{Binding IsStatusError}"
 				           FontSize="11.5"
 				           Margin="0,10,0,0"
 				           IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

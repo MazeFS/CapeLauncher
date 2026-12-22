@@ -9,6 +9,8 @@ namespace CapeLandLauncher.Services;
 
 public interface IInstanceService
 {
+    IReadOnlyList<Uri> GetBuiltInIconAssets();
+    Stream? OpenInstanceIconStream(InstanceConfig instance);
     string RootPath { get; }
     string SharedPath { get; }
     string InstancesPath { get; }

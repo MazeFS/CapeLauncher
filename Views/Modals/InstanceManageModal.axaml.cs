@@ -43,7 +43,43 @@ public partial class InstanceManageModal : UserControl
             _ = vm.LoadMoreResultsAsync();
         }
     }
+    private async void OnShareMrpackClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not InstanceManageViewModel vm) return;
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
 
+        try
+        {
+            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Поделиться сборкой (.mrpack)",
+                SuggestedFileName = $"{vm.Instance.Id}.mrpack",
+                DefaultExtension = "mrpack",
+                FileTypeChoices = new[]
+                {
+                    new FilePickerFileType("Modrinth Modpack") { Patterns = new[] { "*.mrpack" } }
+                }
+            });
+
+            if (file == null) return;
+
+            string? localPath = file.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(localPath))
+            {
+                vm.StatusMessage = "Не удалось получить путь сохранения.";
+                vm.StatusColor = "#F87171";
+                return;
+            }
+
+            await vm.ExportToMrpackAsync(localPath);
+        }
+        catch (Exception ex)
+        {
+            vm.StatusMessage = ex.Message;
+            vm.StatusColor = "#F87171";
+        }
+    }
     private async void OnPickIconClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not InstanceManageViewModel vm) return;

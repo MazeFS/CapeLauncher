@@ -129,20 +129,27 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         string assetsRelPath = ToRelativeUnixPath(gameDir, assetsPath);
         string assetIndexId = ResolveAssetIndex(versionsPath, assetsPath, request.VersionId, request.VanillaVersionId);
         string offlineUuid = CreateOfflineUuid(request.Username);
+        string virtualAssetsPath = Path.Combine(assetsPath, "virtual", assetIndexId);
+        string legacyAssetsRelPath = Directory.Exists(virtualAssetsPath)
+            ? ToRelativeUnixPath(gameDir, virtualAssetsPath)
+            : assetsRelPath;
 
-        string argsFilePath = Path.Combine(gameDir, "java_args.txt");
         int ramMb = request.AllocatedRamMb is > 512 ? request.AllocatedRamMb.Value : CalculateSafeRamMb();
 
         var jsonChain = LoadVersionJsonChain(versionsPath, request.VersionId, request.VanillaVersionId);
-        var (jsonJvmArgs, jsonGameArgs) = ExtractJsonArguments(
+        var (jsonJvmArgs, jsonGameArgs, usedLegacyMcArgs) = ExtractJsonArguments(
             jsonChain,
             nativesArgPath,
             librariesArgPath,
             classPath,
             pathSeparator.ToString(),
-            request.VersionId);
+            request,
+            assetsRelPath,
+            legacyAssetsRelPath,
+            assetIndexId,
+            offlineUuid);
 
-        var jvmArgs = new List<string>
+        var rawJvmArgs = new List<string>
         {
             $"-Xmx{ramMb}M",
             "-XX:+UseG1GC",
@@ -151,15 +158,12 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
         if (!string.IsNullOrWhiteSpace(request.ExtraJvmArgs))
         {
-            foreach (string extra in SplitCommandLineArgs(request.ExtraJvmArgs))
-            {
-                jvmArgs.Add(EscapeArgFileToken(extra));
-            }
+            rawJvmArgs.AddRange(SplitCommandLineArgs(request.ExtraJvmArgs));
         }
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
         {
-            jvmArgs.Add("-XstartOnFirstThread");
+            rawJvmArgs.Add("-XstartOnFirstThread");
         }
 
         bool hasLibraryPath = false;
@@ -170,21 +174,23 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             if (jArg.StartsWith("-Djava.library.path=", StringComparison.Ordinal)) hasLibraryPath = true;
             if (jArg == "-cp" || jArg == "-classpath") hasClasspath = true;
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && jArg == "-XstartOnFirstThread") continue;
-            jvmArgs.Add(EscapeArgFileToken(jArg));
+            rawJvmArgs.Add(jArg);
         }
 
         if (!hasLibraryPath)
         {
-            jvmArgs.Add(EscapeArgFileToken($"-Djava.library.path={nativesArgPath}"));
+            rawJvmArgs.Add($"-Djava.library.path={nativesArgPath}");
         }
 
         if (!hasClasspath)
         {
-            jvmArgs.Add("-cp");
-            jvmArgs.Add(EscapeArgFileToken(classPath));
+            rawJvmArgs.Add("-cp");
+            rawJvmArgs.Add(classPath);
         }
 
-        await File.WriteAllLinesAsync(argsFilePath, jvmArgs, new UTF8Encoding(false), cancellationToken);
+        int detectedJavaMajor = GetJavaMajorFromReleaseFile(javaPath);
+        int effectiveJavaMajor = detectedJavaMajor > 0 ? detectedJavaMajor : request.RequiredJavaMajor;
+        bool supportsArgFile = effectiveJavaMajor >= 9;
 
         onProgress?.Invoke("Запуск Minecraft...", 85);
 
@@ -193,25 +199,35 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         TryDeleteFile(gameLogPath);
         TryDeleteFile(crashLogPath);
 
-        var gameArgs = new List<string>
+        var launchArgs = new List<string>();
+        if (supportsArgFile)
         {
-            "@java_args.txt",
-            mainClass
-        };
-
-        gameArgs.AddRange(jsonGameArgs);
-
-        gameArgs.AddRange(new[]
+            string argsFilePath = Path.Combine(gameDir, "java_args.txt");
+            await File.WriteAllLinesAsync(argsFilePath, rawJvmArgs.Select(EscapeArgFileToken), new UTF8Encoding(false), cancellationToken);
+            launchArgs.Add("@java_args.txt");
+        }
+        else
         {
-            "--username", request.Username,
-            "--version", request.VanillaVersionId,
-            "--gameDir", ".",
-            "--assetsDir", assetsRelPath,
-            "--assetIndex", assetIndexId,
-            "--uuid", offlineUuid,
-            "--accessToken", "0",
-            "--userType", "legacy"
-        });
+            launchArgs.AddRange(rawJvmArgs);
+        }
+
+        launchArgs.Add(mainClass);
+        launchArgs.AddRange(jsonGameArgs);
+
+        if (!usedLegacyMcArgs)
+        {
+            launchArgs.AddRange(new[]
+            {
+                "--username", request.Username,
+                "--version", request.VanillaVersionId,
+                "--gameDir", ".",
+                "--assetsDir", assetsRelPath,
+                "--assetIndex", assetIndexId,
+                "--uuid", offlineUuid,
+                "--accessToken", "0",
+                "--userType", "legacy"
+            });
+        }
 
         if (!string.IsNullOrWhiteSpace(request.AutoConnectServer))
         {
@@ -221,20 +237,20 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
             if (!string.IsNullOrWhiteSpace(host))
             {
-                gameArgs.Add("--server");
-                gameArgs.Add(host);
-                gameArgs.Add("--port");
-                gameArgs.Add(port);
+                launchArgs.Add("--server");
+                launchArgs.Add(host);
+                launchArgs.Add("--port");
+                launchArgs.Add(port);
             }
         }
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            await LaunchWindowsAsync(javaPath, gameDir, gameArgs, gameLogPath, crashLogPath, onProgress, onProcessStarted, cancellationToken);
+            await LaunchWindowsAsync(javaPath, gameDir, launchArgs, gameLogPath, crashLogPath, onProgress, onProcessStarted, cancellationToken);
         }
         else
         {
-            await LaunchUnixAsync(javaPath, gameDir, gameArgs, gameLogPath, crashLogPath, onProgress, onProcessStarted, cancellationToken);
+            await LaunchUnixAsync(javaPath, gameDir, launchArgs, gameLogPath, crashLogPath, onProgress, onProcessStarted, cancellationToken);
         }
     }
 
@@ -337,16 +353,21 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         return sb.Length > 0 ? sb.ToString() : "default";
     }
 
-    private static (List<string> JvmArgs, List<string> GameArgs) ExtractJsonArguments(
+    private static (List<string> JvmArgs, List<string> GameArgs, bool UsedLegacyMcArgs) ExtractJsonArguments(
         List<string> jsonChain,
         string nativesArgPath,
         string librariesArgPath,
         string classPath,
         string cpSep,
-        string versionName)
+        LaunchRequest request,
+        string assetsRelPath,
+        string legacyAssetsRelPath,
+        string assetIndexId,
+        string offlineUuid)
     {
         var jvmArgs = new List<string>();
         var gameArgs = new List<string>();
+        bool usedLegacyMcArgs = false;
         string osName = GetMojangOsName();
 
         for (int i = 0; i < jsonChain.Count; i++)
@@ -364,7 +385,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                         {
                             foreach (string raw in ExtractArgTokens(elem, osName))
                             {
-                                string replaced = ReplacePlaceholders(raw, nativesArgPath, librariesArgPath, classPath, cpSep, versionName);
+                                string replaced = ReplacePlaceholders(raw, nativesArgPath, librariesArgPath, classPath, cpSep, request.VersionId);
                                 if (!string.IsNullOrEmpty(replaced)) jvmArgs.Add(replaced);
                             }
                         }
@@ -386,8 +407,18 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     string? legacy = mcArgsProp.GetString();
                     if (!string.IsNullOrWhiteSpace(legacy))
                     {
-                        var rawList = SplitCommandLineArgs(legacy);
-                        FilterLoaderGameArgs(rawList, gameArgs);
+                        usedLegacyMcArgs = true;
+                        foreach (string token in SplitCommandLineArgs(legacy))
+                        {
+                            gameArgs.Add(ReplaceLegacyGamePlaceholders(
+                                token,
+                                request.Username,
+                                request.VanillaVersionId,
+                                assetsRelPath,
+                                legacyAssetsRelPath,
+                                assetIndexId,
+                                offlineUuid));
+                        }
                     }
                 }
             }
@@ -397,7 +428,31 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             }
         }
 
-        return (jvmArgs, gameArgs);
+        return (jvmArgs, gameArgs, usedLegacyMcArgs);
+    }
+
+    private static string ReplaceLegacyGamePlaceholders(
+        string raw,
+        string username,
+        string vanillaVersionId,
+        string assetsRelPath,
+        string legacyAssetsRelPath,
+        string assetIndexId,
+        string offlineUuid)
+    {
+        return raw
+            .Replace("${auth_player_name}", username, StringComparison.Ordinal)
+            .Replace("${version_name}", vanillaVersionId, StringComparison.Ordinal)
+            .Replace("${game_directory}", ".", StringComparison.Ordinal)
+            .Replace("${assets_root}", assetsRelPath, StringComparison.Ordinal)
+            .Replace("${game_assets}", legacyAssetsRelPath, StringComparison.Ordinal)
+            .Replace("${assets_index_name}", assetIndexId, StringComparison.Ordinal)
+            .Replace("${auth_uuid}", offlineUuid, StringComparison.Ordinal)
+            .Replace("${auth_access_token}", "0", StringComparison.Ordinal)
+            .Replace("${auth_session}", "0", StringComparison.Ordinal)
+            .Replace("${user_type}", "legacy", StringComparison.Ordinal)
+            .Replace("${user_properties}", "{}", StringComparison.Ordinal)
+            .Replace("${version_type}", "release", StringComparison.Ordinal);
     }
 
     private static void FilterLoaderGameArgs(List<string> rawList, List<string> output)
@@ -1179,6 +1234,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
         string cleanRel = relPath.TrimStart('/');
         AddCandidateUrls(missingArtifacts, targetPath,
+            url,
             "https://repo1.maven.org/maven2/" + cleanRel,
             "https://bmclapi2.bangbang93.com/maven/" + cleanRel);
     }

@@ -12,7 +12,7 @@ namespace CapeLandLauncher;
 internal sealed class Program
 {
     public static IServiceProvider Services { get; private set; } = null!;
-
+    
     [STAThread]
     public static void Main(string[] args)
     {
@@ -35,6 +35,7 @@ internal sealed class Program
         // Singletons
         services.AddSingleton<IGamePathService, GamePathService>();
         services.AddSingleton<IThemeService, ThemeService>();
+        services.AddSingleton<IModpackService, ModpackService>();
         services.AddSingleton<IAuthService>(sp =>
         {
             var gamePath = sp.GetRequiredService<IGamePathService>().GetGameFolderPath();

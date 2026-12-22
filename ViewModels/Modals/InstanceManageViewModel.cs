@@ -6,15 +6,16 @@ using CapeLandLauncher.Models;
 using CapeLandLauncher.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -159,6 +160,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     [ObservableProperty] private LoaderVersionEntry? _selectedLoaderVersion;
     [ObservableProperty] private bool _isLoadingLoaders;
     [ObservableProperty] private bool _isReinstallingCore;
+    [ObservableProperty] private bool _isExporting;
 
     [ObservableProperty] private bool _isModrinthPanelOpen;
     [ObservableProperty] private ModrinthProjectType _modrinthType = ModrinthProjectType.Mod;
@@ -172,6 +174,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     [ObservableProperty] private string _logContent = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _statusColor = "#A1A1AA";
+    [ObservableProperty] private bool _isStatusError;
 
     public bool IsGeneralTab => SelectedTabIndex == 0;
     public bool IsVersionTab => SelectedTabIndex == 1;
@@ -210,6 +213,11 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     }
 
     public bool HasModLoader => LoaderType != ModLoaderType.Vanilla;
+
+    public bool CanUseFabric => VersionManifestService.IsLoaderSupported(ModLoaderType.Fabric, Instance.MinecraftVersion);
+    public bool CanUseQuilt => VersionManifestService.IsLoaderSupported(ModLoaderType.Quilt, Instance.MinecraftVersion);
+    public bool CanUseNeoForge => VersionManifestService.IsLoaderSupported(ModLoaderType.NeoForge, Instance.MinecraftVersion);
+    public bool CanUseForge => VersionManifestService.IsLoaderSupported(ModLoaderType.Forge, Instance.MinecraftVersion);
 
     public bool IsModrinthModType => ModrinthType == ModrinthProjectType.Mod;
     public bool IsModrinthResourcePackType => ModrinthType == ModrinthProjectType.ResourcePack;
@@ -256,6 +264,11 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         if (IsModrinthPanelOpen) _ = SearchModrinthAsync();
     }
 
+    partial void OnStatusColorChanged(string value)
+    {
+        IsStatusError = string.Equals(value, "#F87171", StringComparison.OrdinalIgnoreCase);
+    }
+
     partial void OnSelectedTabIndexChanged(int value)
     {
         OnPropertyChanged(nameof(IsGeneralTab));
@@ -296,7 +309,44 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             SelectedLoaderVersion = null;
         }
     }
+    public async Task ExportToMrpackAsync(string outputPath)
+    {
+        if (IsExporting) return;
+        IsExporting = true;
+        StatusMessage = "Подготовка экспорта .mrpack...";
+        StatusColor = "#A1A1AA";
+        IsStatusError = false;
 
+        try
+        {
+            var progress = new Progress<(double Percent, string Status)>(p =>
+            {
+                Dispatcher.UIThread.Post(() => StatusMessage = p.Status);
+            });
+
+            await _main.ModpackService.ExportToMrpackAsync(
+                Instance,
+                outputPath,
+                includeResourcePacks: true,
+                includeShaderPacks: true,
+                progress: progress);
+
+            StatusMessage = $"Сборка сохранена: {Path.GetFileName(outputPath)}";
+            StatusColor = "#E4E4E7";
+            IsStatusError = false;
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "InstanceManageViewModel:ExportToMrpack");
+            StatusMessage = ex.Message;
+            StatusColor = "#F87171";
+            IsStatusError = true;
+        }
+        finally
+        {
+            IsExporting = false;
+        }
+    }
     partial void OnModrinthTypeChanged(ModrinthProjectType value)
     {
         OnPropertyChanged(nameof(IsModrinthModType));
@@ -329,21 +379,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         Bitmap? next = null;
         try
         {
-            string? customPath = _main.InstanceService.ResolveCustomIconFullPath(Instance);
-            if (!string.IsNullOrEmpty(customPath))
-            {
-                using var fs = File.OpenRead(customPath);
-                next = new Bitmap(fs);
-            }
-            else
-            {
-                var uri = new Uri("avares://CapeLandLauncher/Assets/logo.png");
-                if (AssetLoader.Exists(uri))
-                {
-                    using var stream = AssetLoader.Open(uri);
-                    next = new Bitmap(stream);
-                }
-            }
+            using var stream = _main.InstanceService.OpenInstanceIconStream(Instance);
+            if (stream != null)
+                next = new Bitmap(stream);
         }
         catch (Exception ex)
         {
@@ -360,6 +398,22 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     private void LoadSavedIcons()
     {
         ClearSavedIcons();
+
+        foreach (Uri assetUri in _main.InstanceService.GetBuiltInIconAssets())
+        {
+            var item = new SavedIconOptionViewModel(assetUri);
+            if (item.Preview != null)
+            {
+                item.IsSelected = string.IsNullOrEmpty(Instance.CustomIconPath) &&
+                                  string.Equals(Instance.IconKey, $"preset:{item.FileName}", StringComparison.OrdinalIgnoreCase);
+                SavedIcons.Add(item);
+            }
+            else
+            {
+                item.Dispose();
+            }
+        }
+
         foreach (string path in _main.InstanceService.GetSavedIconFiles())
         {
             var item = new SavedIconOptionViewModel(path);
@@ -385,15 +439,25 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
     public void SelectSavedIcon(SavedIconOptionViewModel option)
     {
-        _main.InstanceService.SetCustomIconFileName(Instance, option.FileName);
+        if (option.IsBuiltIn)
+        {
+            Instance.CustomIconPath = null;
+            Instance.IconKey = $"preset:{option.FileName}";
+            _main.InstanceService.SaveInstance(Instance);
+        }
+        else
+        {
+            _main.InstanceService.SetCustomIconFileName(Instance, option.FileName);
+        }
+
         foreach (var item in SavedIcons) item.IsSelected = item == option;
         LoadIconPreview();
         _main.RefreshProfiles();
         _main.RefreshActiveInstanceUi();
         StatusMessage = "Иконка сборки обновлена.";
         StatusColor = "#E4E4E7";
+        IsStatusError = false;
     }
-
     public void SetCustomIcon(byte[] imageBytes)
     {
         try
@@ -405,18 +469,21 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             _main.RefreshActiveInstanceUi();
             StatusMessage = "Иконка сохранена в общую папку icons.";
             StatusColor = "#E4E4E7";
+            IsStatusError = false;
         }
         catch (Exception ex)
         {
             Log.Catch(ex, "InstanceManageViewModel:SetCustomIcon");
             StatusMessage = "Не удалось установить выбранную иконку.";
             StatusColor = "#F87171";
+            IsStatusError = true;
         }
     }
 
     [RelayCommand]
     private void ClearCustomIcon()
     {
+        Instance.IconKey = Instance.IsOfficialServer ? "capeland" : "default";
         _main.InstanceService.SetCustomIcon(Instance, null);
         foreach (var item in SavedIcons) item.IsSelected = false;
         LoadIconPreview();
@@ -424,6 +491,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         _main.RefreshActiveInstanceUi();
         StatusMessage = "Установлена стандартная иконка.";
         StatusColor = "#A1A1AA";
+        IsStatusError = false;
     }
 
     [RelayCommand]
@@ -455,6 +523,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
         StatusMessage = "Настройки сборки сохранены.";
         StatusColor = "#E4E4E7";
+        IsStatusError = false;
     }
 
     [RelayCommand]
@@ -534,6 +603,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
         StatusMessage = "Параметры версии обновлены.";
         StatusColor = "#E4E4E7";
+        IsStatusError = false;
     }
 
     [RelayCommand]
@@ -542,6 +612,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         IsReinstallingCore = true;
         StatusMessage = "Проверка и загрузка ядра...";
         StatusColor = "#A1A1AA";
+        IsStatusError = false;
 
         try
         {
@@ -552,11 +623,13 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
             StatusMessage = "Ядро и библиотеки проверены и готовы к запуску.";
             StatusColor = "#E4E4E7";
+            IsStatusError = false;
         }
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
             StatusColor = "#F87171";
+            IsStatusError = true;
         }
         finally
         {
@@ -604,11 +677,12 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 string raw = Path.GetFileNameWithoutExtension(entry);
                 if (raw.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
                     raw = Path.GetFileNameWithoutExtension(raw);
-                string stripped = System.Text.RegularExpressions.Regex.Replace(
+
+                string stripped = Regex.Replace(
                     raw,
                     @"[-_+](?:mc|fabric|quilt|neoforge|forge|v)?[-_+.a-z]*\d.*$",
                     string.Empty,
-                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    RegexOptions.IgnoreCase);
                 normalizedNames.Add(NormalizeToken(string.IsNullOrWhiteSpace(stripped) ? raw : stripped));
             }
         }
@@ -721,6 +795,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         _hasMoreResults = true;
         IsSearchingModrinth = true;
         StatusMessage = string.Empty;
+        IsStatusError = false;
         ClearModrinthResults();
 
         try
@@ -744,6 +819,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         {
             StatusMessage = ex.Message;
             StatusColor = "#F87171";
+            IsStatusError = true;
         }
         finally
         {
@@ -814,10 +890,21 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         var tasks = items.Select(async item =>
         {
             if (string.IsNullOrWhiteSpace(item.Hit.IconUrl)) return;
-            await gate.WaitAsync(ct);
             try
             {
-                byte[] bytes = await _thumbHttpClient.GetByteArrayAsync(item.Hit.IconUrl, ct);
+                await gate.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            try
+            {
+                using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                reqCts.CancelAfter(TimeSpan.FromSeconds(8));
+
+                byte[] bytes = await _thumbHttpClient.GetByteArrayAsync(item.Hit.IconUrl, reqCts.Token);
                 using var ms = new MemoryStream(bytes);
                 var bmp = new Bitmap(ms);
                 if (!ct.IsCancellationRequested)
@@ -829,6 +916,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                     bmp.Dispose();
                 }
             }
+            catch (OperationCanceledException)
+            {
+            }
             catch (Exception ex)
             {
                 Log.Catch(ex, "InstanceManageViewModel:LoadModrinthThumbnails");
@@ -839,7 +929,13 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
             }
         });
 
-        await Task.WhenAll(tasks);
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     public async Task InstallModrinthHitAsync(ModrinthHitViewModel hitVm)
@@ -848,6 +944,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         hitVm.IsInstalling = true;
         StatusMessage = $"Установка {hitVm.Title}...";
         StatusColor = "#A1A1AA";
+        IsStatusError = false;
 
         try
         {
@@ -878,11 +975,13 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 ? $"Установлен {hitVm.Title} (+{files.Count - 1} завис.)"
                 : $"Установлен {hitVm.Title}";
             StatusColor = "#E4E4E7";
+            IsStatusError = false;
         }
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
             StatusColor = "#F87171";
+            IsStatusError = true;
         }
         finally
         {

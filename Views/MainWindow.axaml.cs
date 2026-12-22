@@ -4,10 +4,13 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using CapeLandLauncher.Services;
 using CapeLandLauncher.ViewModels;
+using CapeLandLauncher.ViewModels.Modals;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Linq;
 
 namespace CapeLandLauncher.Views;
 
@@ -22,6 +25,10 @@ public partial class MainWindow : Window
 
         SizeChanged += (_, _) => UpdateResponsiveScale();
         AddHandler(PointerWheelChangedEvent, OnWindowPointerWheelChanged, RoutingStrategies.Tunnel);
+
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnWindowDragOver);
+        AddHandler(DragDrop.DropEvent, OnWindowDrop);
     }
 
     private void LoadWindowIcon()
@@ -67,6 +74,35 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             vm.CloseActiveModal();
+        }
+    }
+
+    private void OnWindowDragOver(object? sender, DragEventArgs e)
+    {
+        var files = e.Data.GetFiles();
+        bool hasMrpack = files != null && files.Any(f =>
+            f.Name.EndsWith(".mrpack", StringComparison.OrdinalIgnoreCase));
+
+        e.DragEffects = hasMrpack ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnWindowDrop(object? sender, DragEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || !vm.IsAuthenticated) return;
+
+        var mrpackFile = e.Data.GetFiles()?.FirstOrDefault(f =>
+            f.Name.EndsWith(".mrpack", StringComparison.OrdinalIgnoreCase));
+        if (mrpackFile == null) return;
+
+        string? localPath = mrpackFile.TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(localPath)) return;
+
+        e.Handled = true;
+        vm.OpenCreateInstanceModal();
+        if (vm.ActiveModalViewModel is CreateInstanceViewModel createVm)
+        {
+            await createVm.ImportMrpackFileAsync(localPath);
         }
     }
 }

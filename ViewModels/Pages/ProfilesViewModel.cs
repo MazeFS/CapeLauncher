@@ -67,19 +67,9 @@ public sealed partial class ProfileTileViewModel : ObservableObject
     {
         try
         {
-            string? customPath = service.ResolveCustomIconFullPath(config);
-            if (!string.IsNullOrEmpty(customPath))
-            {
-                using var fs = File.OpenRead(customPath);
-                return new Bitmap(fs);
-            }
-
-            var uri = new Uri("avares://CapeLandLauncher/Assets/logo.png");
-            if (AssetLoader.Exists(uri))
-            {
-                using var stream = AssetLoader.Open(uri);
+            using var stream = service.OpenInstanceIconStream(config);
+            if (stream != null)
                 return new Bitmap(stream);
-            }
         }
         catch (Exception ex)
         {

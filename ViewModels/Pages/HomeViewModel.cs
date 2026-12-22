@@ -123,21 +123,9 @@ public sealed partial class HomeViewModel : ViewModelBase
         Bitmap? nextIcon = null;
         try
         {
-            string? customPath = InstanceService.ResolveCustomIconFullPath(inst);
-            if (!string.IsNullOrEmpty(customPath))
-            {
-                using var fs = File.OpenRead(customPath);
-                nextIcon = new Bitmap(fs);
-            }
-            else
-            {
-                var uri = new Uri("avares://CapeLandLauncher/Assets/logo.png");
-                if (AssetLoader.Exists(uri))
-                {
-                    using var stream = AssetLoader.Open(uri);
-                    nextIcon = new Bitmap(stream);
-                }
-            }
+            using var stream = InstanceService.OpenInstanceIconStream(inst);
+            if (stream != null)
+                nextIcon = new Bitmap(stream);
         }
         catch (Exception ex)
         {

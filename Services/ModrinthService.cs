@@ -1,11 +1,13 @@
 #nullable enable
+using CapeLandLauncher.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,7 +18,8 @@ public enum ModrinthProjectType
 {
     Mod,
     ResourcePack,
-    Shader
+    Shader,
+    Modpack
 }
 
 public sealed record ModrinthSearchResult(
@@ -49,6 +52,24 @@ public sealed record ModrinthVersionInfo(
     List<ModrinthDependency> Dependencies
 );
 
+public sealed record MrpackFileEntry(
+    string Path,
+    string[] Downloads,
+    string? Sha1,
+    string? Sha512,
+    long FileSize
+);
+
+public sealed record MrpackMetadata(
+    string Name,
+    string VersionId,
+    string Summary,
+    string MinecraftVersion,
+    ModLoaderType LoaderType,
+    string? LoaderVersion,
+    List<MrpackFileEntry> Files
+);
+
 public sealed class ModrinthService : IModrinthService
 {
     private const string ApiBase = "https://api.modrinth.com/v2";
@@ -58,20 +79,7 @@ public sealed class ModrinthService : IModrinthService
     public ModrinthService(IModManagerService? modManager = null)
     {
         _modManager = modManager ?? new ModManagerService();
-
-        var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = true,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
-        };
-
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(20)
-        };
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("CapeLandLauncher/2.0 (https://capeland.ru)");
+        _httpClient = HttpClientPool.Shared;
     }
 
     public async Task<List<ModrinthSearchResult>> SearchAsync(
@@ -185,6 +193,29 @@ public sealed class ModrinthService : IModrinthService
                ?? candidates[0];
     }
 
+    public async Task<ModrinthVersionInfo?> GetLatestProjectVersionAsync(
+        string projectId,
+        CancellationToken cancellationToken = default)
+    {
+        string url = $"{ApiBase}/project/{Uri.EscapeDataString(projectId)}/version";
+        string json = await _httpClient.GetStringAsync(url, cancellationToken);
+        using var doc = JsonDocument.Parse(json);
+
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
+
+        var candidates = new List<ModrinthVersionInfo>();
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            var parsed = ParseVersionElement(item);
+            if (parsed != null) candidates.Add(parsed);
+        }
+
+        if (candidates.Count == 0) return null;
+
+        return candidates.FirstOrDefault(v => string.Equals(v.VersionType, "release", StringComparison.OrdinalIgnoreCase))
+               ?? candidates[0];
+    }
+
     public async Task<ModrinthVersionInfo?> GetVersionByIdAsync(
         string versionId,
         CancellationToken cancellationToken = default)
@@ -193,6 +224,37 @@ public sealed class ModrinthService : IModrinthService
         string json = await _httpClient.GetStringAsync(url, cancellationToken);
         using var doc = JsonDocument.Parse(json);
         return ParseVersionElement(doc.RootElement);
+    }
+
+    public async Task<Dictionary<string, ModrinthVersionInfo>> LookupVersionsBySha1Async(
+        IReadOnlyList<string> sha1Hashes,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<string, ModrinthVersionInfo>(StringComparer.OrdinalIgnoreCase);
+        if (sha1Hashes.Count == 0) return result;
+
+        foreach (string[] batch in sha1Hashes.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(50))
+        {
+            string payload = JsonSerializer.Serialize(new { hashes = batch, algorithm = "sha1" });
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsync($"{ApiBase}/version_files", content, cancellationToken);
+            if (!response.IsSuccessStatusCode) continue;
+
+            string json = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                var parsed = ParseVersionElement(prop.Value);
+                if (parsed != null)
+                {
+                    result[prop.Name] = parsed;
+                }
+            }
+        }
+
+        return result;
     }
 
     public async Task<List<string>> InstallProjectWithDependenciesAsync(
@@ -272,6 +334,218 @@ public sealed class ModrinthService : IModrinthService
         return installedFiles;
     }
 
+    public async Task<MrpackMetadata> ReadMrpackMetadataAsync(string mrpackPath, CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(mrpackPath))
+            throw new FileNotFoundException("Файл .mrpack не найден.", mrpackPath);
+
+        return await Task.Run(() =>
+        {
+            using var archive = ZipFile.OpenRead(mrpackPath);
+            var indexEntry = archive.GetEntry("modrinth.index.json")
+                ?? throw new Exception("В архиве .mrpack отсутствует modrinth.index.json.");
+
+            using var stream = indexEntry.Open();
+            using var doc = JsonDocument.Parse(stream);
+            var root = doc.RootElement;
+
+            string name = root.TryGetProperty("name", out var nProp) && nProp.ValueKind == JsonValueKind.String
+                ? nProp.GetString()?.Trim() ?? "Modpack"
+                : "Modpack";
+
+            string versionId = root.TryGetProperty("versionId", out var vProp) && vProp.ValueKind == JsonValueKind.String
+                ? vProp.GetString()?.Trim() ?? "1.0.0"
+                : "1.0.0";
+
+            string summary = root.TryGetProperty("summary", out var sProp) && sProp.ValueKind == JsonValueKind.String
+                ? sProp.GetString()?.Trim() ?? string.Empty
+                : string.Empty;
+
+            string mcVersion = string.Empty;
+            var loaderType = ModLoaderType.Vanilla;
+            string? loaderVersion = null;
+
+            if (root.TryGetProperty("dependencies", out var deps) && deps.ValueKind == JsonValueKind.Object)
+            {
+                if (deps.TryGetProperty("minecraft", out var mcProp) && mcProp.ValueKind == JsonValueKind.String)
+                    mcVersion = mcProp.GetString()?.Trim() ?? string.Empty;
+
+                if (deps.TryGetProperty("fabric-loader", out var fabProp) && fabProp.ValueKind == JsonValueKind.String)
+                {
+                    loaderType = ModLoaderType.Fabric;
+                    loaderVersion = fabProp.GetString()?.Trim();
+                }
+                else if (deps.TryGetProperty("quilt-loader", out var qProp) && qProp.ValueKind == JsonValueKind.String)
+                {
+                    loaderType = ModLoaderType.Quilt;
+                    loaderVersion = qProp.GetString()?.Trim();
+                }
+                else if (deps.TryGetProperty("neoforge", out var neoProp) && neoProp.ValueKind == JsonValueKind.String)
+                {
+                    loaderType = ModLoaderType.NeoForge;
+                    loaderVersion = neoProp.GetString()?.Trim();
+                }
+                else if (deps.TryGetProperty("forge", out var fProp) && fProp.ValueKind == JsonValueKind.String)
+                {
+                    loaderType = ModLoaderType.Forge;
+                    loaderVersion = fProp.GetString()?.Trim();
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(mcVersion))
+                throw new Exception("В modrinth.index.json не указана версия Minecraft.");
+
+            var files = new List<MrpackFileEntry>();
+            if (root.TryGetProperty("files", out var filesProp) && filesProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var fileObj in filesProp.EnumerateArray())
+                {
+                    if (fileObj.TryGetProperty("env", out var envProp) &&
+                        envProp.ValueKind == JsonValueKind.Object &&
+                        envProp.TryGetProperty("client", out var clientEnv) &&
+                        string.Equals(clientEnv.GetString(), "unsupported", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string? relPath = fileObj.TryGetProperty("path", out var pProp) ? pProp.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(relPath)) continue;
+
+                    var downloads = new List<string>();
+                    if (fileObj.TryGetProperty("downloads", out var dlProp) && dlProp.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var u in dlProp.EnumerateArray())
+                        {
+                            string? url = u.GetString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(url)) downloads.Add(url);
+                        }
+                    }
+
+                    if (downloads.Count == 0) continue;
+
+                    string? sha1 = null;
+                    string? sha512 = null;
+                    if (fileObj.TryGetProperty("hashes", out var hashesProp) && hashesProp.ValueKind == JsonValueKind.Object)
+                    {
+                        if (hashesProp.TryGetProperty("sha1", out var s1)) sha1 = s1.GetString();
+                        if (hashesProp.TryGetProperty("sha512", out var s512)) sha512 = s512.GetString();
+                    }
+
+                    long size = fileObj.TryGetProperty("fileSize", out var szProp) && szProp.TryGetInt64(out long sz) ? sz : 0;
+                    files.Add(new MrpackFileEntry(relPath, downloads.ToArray(), sha1, sha512, size));
+                }
+            }
+
+            return new MrpackMetadata(name, versionId, summary, mcVersion, loaderType, loaderVersion, files);
+        }, cancellationToken);
+    }
+
+    public async Task InstallMrpackAsync(
+        string mrpackPath,
+        string instanceDirectory,
+        IProgress<(double Percent, string Status)>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        MrpackMetadata meta = await ReadMrpackMetadataAsync(mrpackPath, cancellationToken);
+        string baseDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(instanceDirectory));
+        string baseDirWithSep = baseDir + Path.DirectorySeparatorChar;
+        Directory.CreateDirectory(baseDir);
+
+        int totalFiles = meta.Files.Count;
+        int doneFiles = 0;
+
+        await Parallel.ForEachAsync(
+            meta.Files,
+            new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = cancellationToken },
+            async (file, ct) =>
+            {
+                string? destPath = ResolveSafePath(baseDir, baseDirWithSep, file.Path);
+                if (destPath == null) return;
+
+                if (!IsFileValid(destPath, file.Sha1))
+                {
+                    Exception? lastEx = null;
+                    bool downloaded = false;
+
+                    foreach (string url in file.Downloads)
+                    {
+                        try
+                        {
+                            await _modManager.DownloadFileAsync(url, destPath, null, ct);
+                            if (IsFileValid(destPath, file.Sha1))
+                            {
+                                downloaded = true;
+                                break;
+                            }
+                            TryDeleteFile(destPath);
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            lastEx = ex;
+                            TryDeleteFile(destPath);
+                        }
+                    }
+
+                    if (!downloaded)
+                    {
+                        throw lastEx ?? new Exception($"Не удалось скачать файл сборки: {file.Path}");
+                    }
+                }
+
+                int current = Interlocked.Increment(ref doneFiles);
+                double pct = totalFiles > 0 ? (double)current / totalFiles * 85.0 : 85.0;
+                progress?.Report((pct, $"Скачано файлов: {current}/{totalFiles} ({Path.GetFileName(file.Path)})"));
+            });
+
+        progress?.Report((90, "Копирование конфигов и overrides..."));
+
+        await Task.Run(() =>
+        {
+            using var archive = ZipFile.OpenRead(mrpackPath);
+            foreach (var entry in archive.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(entry.Name)) continue;
+
+                string normName = entry.FullName.Replace('\\', '/').TrimStart('/');
+                string? relTarget = null;
+
+                if (normName.StartsWith("overrides/", StringComparison.OrdinalIgnoreCase))
+                    relTarget = normName["overrides/".Length..];
+                else if (normName.StartsWith("client-overrides/", StringComparison.OrdinalIgnoreCase))
+                    relTarget = normName["client-overrides/".Length..];
+
+                if (string.IsNullOrWhiteSpace(relTarget)) continue;
+
+                string? destPath = ResolveSafePath(baseDir, baseDirWithSep, relTarget);
+                if (destPath == null) continue;
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                entry.ExtractToFile(destPath, overwrite: true);
+            }
+        }, cancellationToken);
+
+        progress?.Report((100, "Сборка готова!"));
+    }
+
+    private static string? ResolveSafePath(string baseDir, string baseDirWithSep, string relativePath)
+    {
+        string cleaned = relativePath
+            .Replace('/', Path.DirectorySeparatorChar)
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .TrimStart(Path.DirectorySeparatorChar);
+
+        if (string.IsNullOrWhiteSpace(cleaned)) return null;
+
+        string fullPath = Path.GetFullPath(Path.Combine(baseDir, cleaned));
+        StringComparison cmp = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        return fullPath.StartsWith(baseDirWithSep, cmp) ? fullPath : null;
+    }
+
     private static ModrinthVersionInfo? ParseVersionElement(JsonElement item)
     {
         string? id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
@@ -346,6 +620,7 @@ public sealed class ModrinthService : IModrinthService
     {
         ModrinthProjectType.ResourcePack => "resourcepack",
         ModrinthProjectType.Shader => "shader",
+        ModrinthProjectType.Modpack => "modpack",
         _ => "mod"
     };
 
