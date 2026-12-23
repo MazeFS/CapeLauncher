@@ -19,7 +19,8 @@
 			<Setter Property="Cursor" Value="Hand"/>
 			<Setter Property="Template">
 				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}"
+					<Border Name="PART_Root"
+					        Background="{TemplateBinding Background}"
 					        CornerRadius="{TemplateBinding CornerRadius}"
 					        Padding="{TemplateBinding Padding}">
 						<ContentPresenter Content="{TemplateBinding Content}"
@@ -33,6 +34,10 @@
 			<Setter Property="Background" Value="{DynamicResource AccentHeaderBgBrush}"/>
 			<Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
 		</Style>
+		<Style Selector="Button.manage-side-btn:focus-visible /template/ Border#PART_Root">
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+		</Style>
 		<Style Selector="Button.manage-side-btn.active">
 			<Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}"/>
 			<Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}"/>
@@ -44,8 +49,8 @@
 	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
-	        Width="840"
-	        Height="570"
+	        Width="820"
+	        Height="540"
 	        Padding="20">
 		<Grid ColumnDefinitions="175, *">
 
@@ -117,7 +122,7 @@
 
 				<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,14">
 					<TextBlock Grid.Column="0" Text="УПРАВЛЕНИЕ СБОРКОЙ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="19" VerticalAlignment="Center"/>
-					<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+					<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" ToolTip.Tip="Закрыть">
 						<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 					</Button>
 				</Grid>
@@ -128,7 +133,7 @@
 						<StackPanel Spacing="12" Margin="0,0,6,0">
 							<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
 								<StackPanel Spacing="10">
-									<TextBlock Text="ОСНОВНОЕ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+									<TextBlock Text="Основное" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 									<TextBox Text="{Binding InstanceName, Mode=TwoWay}"
 									         IsEnabled="{Binding IsCustomInstance}"
 									         Watermark="Название сборки..."
@@ -146,7 +151,7 @@
 									          Classes="mc-check"/>
 
 									<StackPanel Spacing="6" IsVisible="{Binding HasSavedIcons}">
-										<TextBlock Text="ГОТОВЫЕ ИКОНКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10"/>
+										<TextBlock Text="Готовые иконки" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 										<ItemsControl ItemsSource="{Binding SavedIcons}">
 											<ItemsControl.ItemsPanel>
 												<ItemsPanelTemplate>
@@ -180,7 +185,7 @@
 
 							<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14" IsVisible="{Binding IsOfficialServer}">
 								<StackPanel Spacing="6">
-									<TextBlock Text="КОМПОНЕНТЫ СЕРВЕРА CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" Margin="0,0,0,4"/>
+									<TextBlock Text="Компоненты сервера CapeLand" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
 									<CheckBox IsChecked="{Binding IncludeVisualMods, Mode=TwoWay}" Content="Визуальные моды" Classes="mc-check"/>
 									<CheckBox IsChecked="{Binding IncludeShaders, Mode=TwoWay}" Content="Шейдеры" Classes="mc-check"/>
 									<CheckBox IsChecked="{Binding IncludeResourcePacks, Mode=TwoWay}" Content="Ресурс-паки" Classes="mc-check"/>
@@ -190,7 +195,7 @@
 
 							<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
 								<StackPanel Spacing="8">
-									<TextBlock Text="ПАМЯТЬ И JAVA" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+									<TextBlock Text="Память и Java" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 									<CheckBox IsChecked="{Binding UseCustomRam, Mode=TwoWay}" Content="Индивидуальный объём RAM для этой сборки" Classes="mc-check"/>
 									<StackPanel Spacing="2" IsVisible="{Binding UseCustomRam}">
 										<Grid ColumnDefinitions="*, Auto">
@@ -230,7 +235,7 @@
 					<StackPanel IsVisible="{Binding IsVersionTab}" Spacing="14">
 						<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16">
 							<StackPanel Spacing="10">
-								<TextBlock Text="ВЕРСИЯ И ЗАГРУЗЧИК" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+								<TextBlock Text="Версия и загрузчик" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 
 								<Grid ColumnDefinitions="140, *">
 									<TextBlock Grid.Column="0" Text="Minecraft:" Foreground="{DynamicResource TextMutedBrush}" FontSize="13"/>
@@ -274,7 +279,7 @@
 
 						<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16">
 							<StackPanel Spacing="10">
-								<TextBlock Text="ЦЕЛОСТНОСТЬ ЯДРА" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+								<TextBlock Text="Целостность ядра" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 								<TextBlock Text="Если файлы библиотеки повредились или не скачались, вы можете принудительно проверить и докачать ядро этой версии."
 								           Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
 								<Button Command="{Binding ReinstallCoreCommand}"
@@ -342,7 +347,7 @@
 								<ItemsControl.ItemTemplate>
 									<DataTemplate x:DataType="modals:LocalModItemViewModel">
 										<Border Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
-											<Grid ColumnDefinitions="Auto, *, Auto, Auto">
+											<Grid ColumnDefinitions="Auto, *, Auto">
 												<CheckBox Grid.Column="0"
 												          IsChecked="{Binding IsEnabled, Mode=OneWay}"
 												          Command="{Binding ToggleCommand}"
@@ -350,17 +355,17 @@
 												          Classes="mc-check"
 												          Margin="0,0,10,0"/>
 
-												<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-													<StackPanel Orientation="Horizontal" Spacing="8">
-														<TextBlock Text="{Binding FileName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" TextTrimming="CharacterEllipsis" MaxWidth="350"/>
-														<Border Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="5" Padding="6,1" IsVisible="{Binding IsManaged}">
+												<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1" Margin="0,0,10,0">
+													<Grid ColumnDefinitions="*, Auto">
+														<TextBlock Grid.Column="0" Text="{Binding FileName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+														<Border Grid.Column="1" Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="5" Padding="6,1" IsVisible="{Binding IsManaged}">
 															<TextBlock Text="{Binding BadgeText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="Bold"/>
 														</Border>
-													</StackPanel>
+													</Grid>
 													<TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
 												</StackPanel>
 
-												<Button Grid.Column="3"
+												<Button Grid.Column="2"
 												        Command="{Binding DeleteCommand}"
 												        IsVisible="{Binding CanModify}"
 												        Classes="mini-trash-btn"
@@ -516,7 +521,7 @@
 						         IsReadOnly="True"
 						         AcceptsReturn="True"
 						         TextWrapping="NoWrap"
-						         FontFamily="Consolas, Monospace"
+						         FontFamily="{StaticResource MonoFont}"
 						         FontSize="11"
 						         Background="{DynamicResource BgBaseBrush}"
 						         Foreground="{DynamicResource TextSecondaryBrush}"
@@ -530,6 +535,7 @@
 				           Text="{Binding StatusMessage}"
 				           Classes="status-text"
 				           Classes.error="{Binding IsStatusError}"
+				           Classes.success="{Binding IsStatusSuccess}"
 				           FontSize="11.5"
 				           Margin="0,10,0,0"
 				           IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

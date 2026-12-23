@@ -12,27 +12,23 @@ namespace CapeLandLauncher;
 internal sealed class Program
 {
     public static IServiceProvider Services { get; private set; } = null!;
-    
+
     [STAThread]
     public static void Main(string[] args)
     {
         var serviceCollection = new ServiceCollection();
         ConfigureServices(serviceCollection);
-        Services = serviceCollection.BuildServiceProvider();
+        using var provider = serviceCollection.BuildServiceProvider();
+        Services = provider;
 
         Log.Init();
         Log.Info("Launcher starting...");
-
-        // Initialize Linux desktop integration
-        var gamePathService = Services.GetRequiredService<IGamePathService>();
-        gamePathService.EnsureLinuxDesktopIntegration();
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
     private static void ConfigureServices(IServiceCollection services)
     {
-        // Singletons
         services.AddSingleton<IGamePathService, GamePathService>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<IModpackService, ModpackService>();
@@ -65,7 +61,6 @@ internal sealed class Program
             return new ModrinthService(modManager);
         });
 
-        // ViewModels
         services.AddSingleton<MainViewModel>();
         services.AddTransient<HomeViewModel>();
         services.AddTransient<ProfilesViewModel>();

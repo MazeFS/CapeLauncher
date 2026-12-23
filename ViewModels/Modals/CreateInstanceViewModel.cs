@@ -34,7 +34,7 @@ public sealed partial class SavedIconOptionViewModel : ObservableObject
         try
         {
             using var fs = File.OpenRead(fullPath);
-            Preview = new Bitmap(fs);
+            Preview = Bitmap.DecodeToWidth(fs, 96);
         }
         catch (Exception ex)
         {
@@ -50,7 +50,7 @@ public sealed partial class SavedIconOptionViewModel : ObservableObject
         try
         {
             using var stream = AssetLoader.Open(assetUri);
-            Preview = new Bitmap(stream);
+            Preview = Bitmap.DecodeToWidth(stream, 96);
         }
         catch (Exception ex)
         {
@@ -120,7 +120,7 @@ public sealed partial class CreateInstanceViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCustomMode))]
     private bool _isModpackMode;
-
+    [ObservableProperty] private bool _enableCapeLandSkins = true;
     [ObservableProperty] private string _modpackSearchQuery = string.Empty;
     [ObservableProperty] private bool _isSearchingModpacks;
     [ObservableProperty] private bool _isLoadingMoreModpacks;
@@ -135,7 +135,6 @@ public sealed partial class CreateInstanceViewModel : ViewModelBase
     [ObservableProperty] private McVersionEntry? _selectedMcVersion;
     [ObservableProperty] private ModLoaderType _selectedLoaderType = ModLoaderType.Fabric;
     [ObservableProperty] private LoaderVersionEntry? _selectedLoaderVersion;
-    [ObservableProperty] private bool _enableCapeLandSkins = false;
     [ObservableProperty] private bool _openModsAfterCreate;
 
     [ObservableProperty] private bool _canUseFabric = true;

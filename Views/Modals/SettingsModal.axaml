@@ -15,7 +15,7 @@
 
             <Grid ColumnDefinitions="*, Auto">
                 <TextBlock Grid.Column="0" Text="НАСТРОЙКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="22" VerticalAlignment="Center"/>
-                <Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+                <Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" ToolTip.Tip="Закрыть">
                     <PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
                 </Button>
             </Grid>
@@ -38,7 +38,7 @@
 
             <Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="СИСТЕМА И ИНТЕРФЕЙС" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+                    <TextBlock Text="Система и интерфейс" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 
                     <Grid ColumnDefinitions="*, Auto">
                         <TextBlock Grid.Column="0" Text="Закрывать лаунчер при старте игры" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
@@ -64,31 +64,25 @@
             </Border>
 
             <Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="ТЕМА" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
-
-                    <StackPanel Spacing="2" Margin="0,4,0,0">
-                        <Grid ColumnDefinitions="*, Auto">
-                            <TextBlock Grid.Column="0" Text="Тема" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="1"
-                                    ItemsSource="{Binding AvailableThemes}"
-                                    SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
-                                    Width="140"
-                                    HorizontalAlignment="Right">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding DisplayName}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </Grid>
-                    </StackPanel>
-                </StackPanel>
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0" Text="Тема оформления" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1"
+                              ItemsSource="{Binding AvailableThemes}"
+                              SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                              Width="140"
+                              HorizontalAlignment="Right">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Grid>
             </Border>
 
             <Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="ОБСЛУЖИВАНИЕ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+                    <TextBlock Text="Обслуживание" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold"/>
 
                     <Button Command="{Binding ClearCoreCacheCommand}" IsEnabled="{Binding CanModifyFiles}" Classes="pill-action-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9">
                         <TextBlock Text="Очистить кэш ядра и библиотек (миры сохранятся)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -101,7 +95,9 @@
             </Border>
 
             <TextBlock Text="{Binding StatusMessage}"
-                       Foreground="{Binding StatusColor}"
+                       Classes="status-text"
+                       Classes.error="{Binding IsStatusError}"
+                       Classes.success="{Binding IsStatusSuccess}"
                        FontSize="11.5"
                        TextWrapping="Wrap"
                        IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

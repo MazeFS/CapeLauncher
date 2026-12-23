@@ -38,12 +38,19 @@ public sealed partial class MainViewModel : ViewModelBase
     private ProfilesViewModel? _profilesPage;
     private WardrobeViewModel? _wardrobePage;
 
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+
     private bool _isInitializing = true;
     private bool _isManifestLoaded;
     private Task? _manifestLoadTask;
     private string? _cachedNewsMarkdown;
     private double _baseUiScale = 1.0;
     private readonly CancellationTokenSource _shutdownCts = new();
+    private readonly object _settingsIoLock = new();
+    private CancellationTokenSource? _saveSettingsDebounceCts;
+    private bool _hasPendingSettingsSave;
+    private string[] _lastOnlineHeadsNames = Array.Empty<string>();
+    private int _statusPollCounter;
 
     private const string BaseReleaseUrl = "https://gitlab.com/MazeFS/capelauncher/-/raw/main";
     private string _discordInviteUrl = "https://discord.gg/capeland";
@@ -72,7 +79,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public IMinecraftLauncherService LauncherService { get; }
     public IModManagerService ModManagerService { get; }
 
-    public UserProfile? CurrentProfile { get; private set; }
+    public LauncherAccount? CurrentProfile { get; private set; }
+    private CancellationTokenSource? _msaLoginCts;
     public InstanceConfig? ActiveInstance { get; private set; }
     public bool HasCompletedTutorial { get; private set; }
 
@@ -89,9 +97,22 @@ public sealed partial class MainViewModel : ViewModelBase
     [ObservableProperty] private bool _isAuthChecking = true;
     [ObservableProperty] private bool _isLoggingIn;
     [ObservableProperty] private bool _isPasswordVisible;
+    [ObservableProperty] private AccountType _loginMode = AccountType.CapeLand;
     [ObservableProperty] private string _loginInput = string.Empty;
     [ObservableProperty] private string _passwordInput = string.Empty;
+    [ObservableProperty] private string _offlineNickInput = string.Empty;
+    [ObservableProperty] private MicrosoftDeviceCodeInfo? _pendingMsaCode;
+    [ObservableProperty] private bool _isMsaPolling;
     [ObservableProperty] private string _authError = string.Empty;
+
+    public bool IsCapeLandLoginMode => LoginMode == AccountType.CapeLand;
+    public bool IsMicrosoftLoginMode => LoginMode == AccountType.Microsoft;
+    public bool IsOfflineLoginMode => LoginMode == AccountType.Offline;
+    public bool IsElyByLoginMode => LoginMode == AccountType.ElyBy;
+    public bool IsCapeLandAccount => CurrentProfile?.Type == AccountType.CapeLand;
+    public bool IsMicrosoftAccount => CurrentProfile?.Type == AccountType.Microsoft;
+    public bool IsOfflineAccount => CurrentProfile?.Type == AccountType.Offline;
+    public bool IsElyByAccount => CurrentProfile?.Type == AccountType.ElyBy;
 
     [ObservableProperty] private string _playerUsername = string.Empty;
     [ObservableProperty] private string _playerRank = "Игрок";
@@ -160,6 +181,40 @@ public sealed partial class MainViewModel : ViewModelBase
     public bool IsHomeSkinActive => IsAuthenticated && IsHomeTab && !IsModalOpen && !HomePage.IsTutorialOpen;
     public bool IsWardrobeSkinActive => IsAuthenticated && IsWardrobeTab && !IsModalOpen;
 
+    partial void OnLoginModeChanged(AccountType value)
+    {
+        OnPropertyChanged(nameof(IsCapeLandLoginMode));
+        OnPropertyChanged(nameof(IsMicrosoftLoginMode));
+        OnPropertyChanged(nameof(IsOfflineLoginMode));
+        OnPropertyChanged(nameof(IsElyByLoginMode));
+        AuthError = string.Empty;
+    }
+    [RelayCommand]
+    private void SetLoginModeElyBy() => LoginMode = AccountType.ElyBy;
+
+    [RelayCommand]
+    private async Task LoginElyByAsync()
+    {
+        AuthError = string.Empty;
+        IsLoggingIn = true;
+        try
+        {
+            LauncherAccount account = await AuthService.LoginElyByAsync(_shutdownCts.Token);
+            ApplyAuthenticatedProfile(account, loadCachedImmediately: false);
+            await RefreshTexturesInBackgroundAsync(account);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AuthError = ex.Message;
+        }
+        finally
+        {
+            IsLoggingIn = false;
+        }
+    }
     public MainViewModel(
         IGamePathService gamePathService,
         IAuthService authService,
@@ -303,12 +358,34 @@ public sealed partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsWardrobeSkinActive));
     }
 
-    partial void OnAllocatedRamMbChanged(int value) { if (!_isInitializing) SaveSettings(); }
+    partial void OnAllocatedRamMbChanged(int value) { if (!_isInitializing) ScheduleSaveSettings(); }
     partial void OnCloseAfterLaunchChanged(bool value) { if (!_isInitializing) SaveSettings(); }
     partial void OnUserZoomScaleChanged(double value)
     {
         RecalculateEffectiveUiScale();
-        if (!_isInitializing) SaveSettings();
+        if (!_isInitializing) ScheduleSaveSettings();
+    }
+
+    private void ScheduleSaveSettings()
+    {
+        _hasPendingSettingsSave = true;
+        _saveSettingsDebounceCts?.Cancel();
+        _saveSettingsDebounceCts?.Dispose();
+        _saveSettingsDebounceCts = new CancellationTokenSource();
+        CancellationToken ct = _saveSettingsDebounceCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(350, ct);
+                if (!ct.IsCancellationRequested)
+                    SaveSettings();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, ct);
     }
 
     public void SwitchTab(NavigationTab tab)
@@ -483,19 +560,19 @@ public sealed partial class MainViewModel : ViewModelBase
 
         try
         {
-            var profile = await AuthService.TryRestoreSessionAsync();
+            LauncherAccount? account = await AuthService.RefreshActiveAccountAsync(cancellationToken);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (profile != null)
+                if (account != null)
                 {
-                    ApplyAuthenticatedProfile(profile, loadCachedImmediately: true);
+                    ApplyAuthenticatedProfile(account, loadCachedImmediately: true);
                 }
                 IsAuthChecking = false;
             });
 
-            if (profile != null)
+            if (account != null)
             {
-                await RefreshTexturesInBackgroundAsync(profile);
+                await RefreshTexturesInBackgroundAsync(account);
             }
         }
         catch (OperationCanceledException)
@@ -543,16 +620,25 @@ public sealed partial class MainViewModel : ViewModelBase
                 }
             }
 
-            using var gate = new SemaphoreSlim(6);
-            var headTasks = names.Take(16).Select(async name =>
-            {
-                await gate.WaitAsync(cts.Token);
-                try { return await AuthService.FetchPlayerHeadBitmapAsync(name); }
-                finally { gate.Release(); }
-            });
+            string[] topNames = names.Take(16).ToArray();
+            bool shouldRefreshHeads = _statusPollCounter++ % 12 == 0 ||
+                                      !topNames.SequenceEqual(_lastOnlineHeadsNames, StringComparer.OrdinalIgnoreCase);
 
-            Bitmap?[] fetchedHeads = await Task.WhenAll(headTasks);
-            var validHeads = fetchedHeads.Where(b => b != null).Cast<Bitmap>().ToList();
+            List<Bitmap>? validHeads = null;
+            if (shouldRefreshHeads)
+            {
+                using var gate = new SemaphoreSlim(6);
+                var headTasks = topNames.Select(async name =>
+                {
+                    await gate.WaitAsync(cts.Token);
+                    try { return await AuthService.FetchPlayerHeadBitmapAsync(name); }
+                    finally { gate.Release(); }
+                });
+
+                Bitmap?[] fetchedHeads = await Task.WhenAll(headTasks);
+                validHeads = fetchedHeads.Where(b => b != null).Cast<Bitmap>().ToList();
+                _lastOnlineHeadsNames = topNames;
+            }
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -560,12 +646,15 @@ public sealed partial class MainViewModel : ViewModelBase
                 OnlineCountText = $"{players}/{max}";
                 ServerStateText = online ? "Сервер онлайн" : "Технический перерыв";
 
-                var oldHeads = OnlinePlayerHeads.ToList();
-                OnlinePlayerHeads.Clear();
-                foreach (var head in validHeads) OnlinePlayerHeads.Add(head);
-                HasOnlineHeads = OnlinePlayerHeads.Count > 0;
+                if (validHeads != null)
+                {
+                    var oldHeads = OnlinePlayerHeads.ToList();
+                    OnlinePlayerHeads.Clear();
+                    foreach (var head in validHeads) OnlinePlayerHeads.Add(head);
+                    HasOnlineHeads = OnlinePlayerHeads.Count > 0;
 
-                foreach (var old in oldHeads) old.Dispose();
+                    foreach (var old in oldHeads) old.Dispose();
+                }
             });
         }
         catch (OperationCanceledException)
@@ -583,17 +672,27 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    private void ApplyAuthenticatedProfile(UserProfile profile, bool loadCachedImmediately)
+    private void ApplyAuthenticatedProfile(LauncherAccount account, bool loadCachedImmediately)
     {
-        CurrentProfile = profile;
-        PlayerUsername = profile.Username;
-        PlayerRank = profile.Rank;
+        CurrentProfile = account;
+        PlayerUsername = account.Username;
+        PlayerRank = account.Rank;
 
         if (loadCachedImmediately)
         {
-            PlayerSkinBytes = AuthService.LoadCachedSkinBytes();
-            PlayerCapeBytes = AuthService.LoadCachedCapeBytes();
+            PlayerSkinBytes = AuthService.LoadCachedSkinBytes(account.Id);
+            PlayerCapeBytes = AuthService.LoadCachedCapeBytes(account.Id);
         }
+        else
+        {
+            PlayerSkinBytes = CapeLandLauncher.Services.AuthService.LoadDefaultSteveSkinBytes();
+            PlayerCapeBytes = null;
+        }
+
+        OnPropertyChanged(nameof(CurrentProfile));
+        OnPropertyChanged(nameof(IsCapeLandAccount));
+        OnPropertyChanged(nameof(IsMicrosoftAccount));
+        OnPropertyChanged(nameof(IsOfflineAccount));
 
         _wardrobePage?.SyncFromMainTextures();
         IsAuthenticated = true;
@@ -602,13 +701,46 @@ public sealed partial class MainViewModel : ViewModelBase
         IsPasswordVisible = false;
     }
 
-    private async Task RefreshTexturesInBackgroundAsync(UserProfile profile)
+    public void ActivateStoredAccount(LauncherAccount account)
     {
-        var (skin, cape) = await AuthService.RefreshAndCacheTexturesAsync(profile);
+        AuthService.SetActiveAccount(account.Id);
+        ApplyAuthenticatedProfile(account, loadCachedImmediately: true);
+        _ = RefreshTexturesInBackgroundAsync(account);
+    }
+
+    public void SwitchAccount(string accountId)
+    {
+        AuthService.SetActiveAccount(accountId);
+        LauncherAccount? next = AuthService.GetActiveAccount();
+        if (next != null)
+        {
+            ApplyAuthenticatedProfile(next, loadCachedImmediately: true);
+            _ = RefreshTexturesInBackgroundAsync(next);
+        }
+    }
+
+    public void RemoveAccount(string accountId)
+    {
+        AuthService.RemoveAccount(accountId);
+        LauncherAccount? next = AuthService.GetActiveAccount();
+        if (next != null)
+        {
+            ApplyAuthenticatedProfile(next, loadCachedImmediately: true);
+            _ = RefreshTexturesInBackgroundAsync(next);
+        }
+        else
+        {
+            ClearAuthenticatedState();
+        }
+    }
+
+    private async Task RefreshTexturesInBackgroundAsync(LauncherAccount account)
+    {
+        var (skin, cape) = await AuthService.RefreshAndCacheTexturesAsync(account, _shutdownCts.Token);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (CurrentProfile == null || CurrentProfile.Id != profile.Id) return;
-            if (skin != null) PlayerSkinBytes = skin;
+            if (CurrentProfile == null || !string.Equals(CurrentProfile.Id, account.Id, StringComparison.OrdinalIgnoreCase)) return;
+            PlayerSkinBytes = skin;
             PlayerCapeBytes = cape;
             _wardrobePage?.SyncFromMainTextures();
         });
@@ -616,45 +748,50 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public void UpdateProfileSkin(string newSkinUrl, byte[] skinBytes)
     {
-        string normalizedUrl = CapeLandLauncher.Services.AuthService.BuildAbsoluteUrl(
-            newSkinUrl,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (CurrentProfile == null) return;
+        string normalizedUrl = string.IsNullOrWhiteSpace(newSkinUrl)
+            ? string.Empty
+            : CapeLandLauncher.Services.AuthService.BuildAbsoluteUrl(newSkinUrl, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
-        AuthService.SaveCachedSkinBytes(skinBytes);
+        AuthService.SaveCachedSkinBytes(CurrentProfile.Id, skinBytes);
         PlayerSkinBytes = skinBytes;
 
-        if (CurrentProfile != null)
-        {
-            CurrentProfile = CurrentProfile with { SkinUrl = normalizedUrl };
-            AuthService.UpdateStoredProfile(CurrentProfile);
-        }
+        CurrentProfile = CurrentProfile with { SkinUrl = normalizedUrl };
+        AuthService.UpdateStoredAccount(CurrentProfile);
 
         _wardrobePage?.SyncFromMainTextures();
     }
 
     public void UpdateProfileCape(string newCapeUrl, byte[] capeBytes)
     {
+        if (CurrentProfile == null) return;
         string normalizedUrl = CapeLandLauncher.Services.AuthService.BuildAbsoluteUrl(
             newCapeUrl,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
-        AuthService.SaveCachedCapeBytes(capeBytes);
+        AuthService.SaveCachedCapeBytes(CurrentProfile.Id, capeBytes);
         PlayerCapeBytes = capeBytes;
 
-        if (CurrentProfile != null)
-        {
-            CurrentProfile = CurrentProfile with { CapeUrl = normalizedUrl };
-            AuthService.UpdateStoredProfile(CurrentProfile);
-        }
+        CurrentProfile = CurrentProfile with { CapeUrl = normalizedUrl };
+        AuthService.UpdateStoredAccount(CurrentProfile);
 
         _wardrobePage?.SyncFromMainTextures();
     }
 
-    public void UpdateStoredProfile(UserProfile profile)
+    public void UpdateStoredProfile(LauncherAccount account)
     {
-        CurrentProfile = profile;
-        AuthService.UpdateStoredProfile(profile);
+        CurrentProfile = account;
+        AuthService.UpdateStoredAccount(account);
     }
+
+    [RelayCommand]
+    private void SetLoginModeCapeLand() => LoginMode = AccountType.CapeLand;
+
+    [RelayCommand]
+    private void SetLoginModeMicrosoft() => LoginMode = AccountType.Microsoft;
+
+    [RelayCommand]
+    private void SetLoginModeOffline() => LoginMode = AccountType.Offline;
 
     [RelayCommand]
     private async Task LoginAsync()
@@ -665,9 +802,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
         try
         {
-            var profile = await AuthService.LoginAsync(LoginInput, PasswordInput);
-            ApplyAuthenticatedProfile(profile, loadCachedImmediately: false);
-            await RefreshTexturesInBackgroundAsync(profile);
+            LauncherAccount account = await AuthService.LoginCapeLandAsync(LoginInput, PasswordInput, _shutdownCts.Token);
+            ApplyAuthenticatedProfile(account, loadCachedImmediately: false);
+            await RefreshTexturesInBackgroundAsync(account);
         }
         catch (Exception ex)
         {
@@ -679,18 +816,98 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand]
+    private void LoginOffline()
+    {
+        AuthError = string.Empty;
+        try
+        {
+            LauncherAccount account = AuthService.AddOrSelectOfflineAccount(OfflineNickInput);
+            OfflineNickInput = string.Empty;
+            ApplyAuthenticatedProfile(account, loadCachedImmediately: true);
+            _ = RefreshTexturesInBackgroundAsync(account);
+        }
+        catch (Exception ex)
+        {
+            AuthError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task StartMicrosoftLoginAsync()
+    {
+        if (IsMsaPolling) return;
+        AuthError = string.Empty;
+        _msaLoginCts?.Cancel();
+        _msaLoginCts?.Dispose();
+        _msaLoginCts = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token);
+        CancellationToken ct = _msaLoginCts.Token;
+
+        IsMsaPolling = true;
+        try
+        {
+            MicrosoftDeviceCodeInfo codeInfo = await AuthService.StartMicrosoftDeviceCodeAsync(ct);
+            PendingMsaCode = codeInfo;
+            OpenUrl(codeInfo.VerificationUri);
+
+            LauncherAccount account = await AuthService.PollMicrosoftDeviceCodeAsync(codeInfo, ct);
+            PendingMsaCode = null;
+            ApplyAuthenticatedProfile(account, loadCachedImmediately: false);
+            await RefreshTexturesInBackgroundAsync(account);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AuthError = ex.Message;
+        }
+        finally
+        {
+            PendingMsaCode = null;
+            IsMsaPolling = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelMicrosoftLogin()
+    {
+        _msaLoginCts?.Cancel();
+        PendingMsaCode = null;
+        IsMsaPolling = false;
+    }
+
     public void Logout()
     {
-        AuthService.Logout();
+        AuthService.LogoutActiveAccount();
+        LauncherAccount? next = AuthService.GetActiveAccount();
+        if (next != null)
+        {
+            ApplyAuthenticatedProfile(next, loadCachedImmediately: true);
+            _ = RefreshTexturesInBackgroundAsync(next);
+            return;
+        }
+
+        ClearAuthenticatedState();
+    }
+
+    private void ClearAuthenticatedState()
+    {
         CurrentProfile = null;
         ActiveModalViewModel = null;
         IsAuthenticated = false;
         PlayerUsername = string.Empty;
+        PlayerRank = "Игрок";
         PlayerSkinBytes = null;
         PlayerCapeBytes = null;
         PasswordInput = string.Empty;
         IsPasswordVisible = false;
         AuthError = string.Empty;
+
+        OnPropertyChanged(nameof(CurrentProfile));
+        OnPropertyChanged(nameof(IsCapeLandAccount));
+        OnPropertyChanged(nameof(IsMicrosoftAccount));
+        OnPropertyChanged(nameof(IsOfflineAccount));
 
         _wardrobePage?.ResetForLogout();
         SwitchTab(NavigationTab.Home);
@@ -745,6 +962,18 @@ public sealed partial class MainViewModel : ViewModelBase
 
             string? discord = ReadStringProperty(root, "discord_url");
             if (!string.IsNullOrWhiteSpace(discord)) _discordInviteUrl = discord;
+
+            string? msaClientId = ReadStringProperty(root, "msa_client_id");
+            if (!string.IsNullOrWhiteSpace(msaClientId) && string.IsNullOrWhiteSpace(AuthService.MicrosoftClientId))
+                AuthService.MicrosoftClientId = msaClientId;
+
+            string? elyClientId = ReadStringProperty(root, "ely_client_id");
+            if (!string.IsNullOrWhiteSpace(elyClientId) && string.IsNullOrWhiteSpace(AuthService.ElyByClientId))
+                AuthService.ElyByClientId = elyClientId;
+
+            string? elyClientSecret = ReadStringProperty(root, "ely_client_secret");
+            if (!string.IsNullOrWhiteSpace(elyClientSecret) && string.IsNullOrWhiteSpace(AuthService.ElyByClientSecret))
+                AuthService.ElyByClientSecret = elyClientSecret;
 
             string? remoteLauncher = ReadStringProperty(root, "launcher") ?? ReadStringProperty(root, "launcher_version");
             string? remoteCore = ReadStringProperty(root, "core");
@@ -932,16 +1161,27 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (IsBusy) return;
 
-        if (!IsAuthenticated || string.IsNullOrWhiteSpace(PlayerUsername))
+        if (!IsAuthenticated || CurrentProfile == null || string.IsNullOrWhiteSpace(CurrentProfile.Username))
         {
-            StatusText = "Ошибка: Сначала войдите в аккаунт.";
+            IsStatusError = true;
+            StatusText = "Ошибка: Сначала выберите или добавьте аккаунт.";
             StatusTextColor = "#F87171";
             return;
         }
 
-        string cleanNick = PlayerUsername.Trim();
+        if (instance.IsOfficialServer && CurrentProfile.Type != AccountType.CapeLand)
+        {
+            IsStatusError = true;
+            StatusText = "Для официального сервера CapeLand переключитесь на аккаунт CapeLand.";
+            StatusTextColor = "#F87171";
+            OpenAccountModal();
+            return;
+        }
+
+        string cleanNick = CurrentProfile.Username.Trim();
         if (!Regex.IsMatch(cleanNick, "^[a-zA-Z0-9_]{3,16}$"))
         {
+            IsStatusError = true;
             StatusText = "Некорректный никнейм аккаунта.";
             StatusTextColor = "#F87171";
             return;
@@ -1002,7 +1242,71 @@ public sealed partial class MainViewModel : ViewModelBase
             {
                 StatusText = p.Status;
             });
-            await InstanceService.SyncManagedModsAsync(instance, _managedMods, ModrinthService, syncProgress);
+            LauncherAccount launchAccount = await AuthService.EnsureValidAccountForLaunchAsync(CurrentProfile, _shutdownCts.Token);
+            if (!ReferenceEquals(launchAccount, CurrentProfile))
+                UpdateStoredProfile(launchAccount);
+
+            if (launchAccount.Type == AccountType.CapeLand || instance.RequireCapeGuard)
+            {
+                await InstanceService.SyncManagedModsAsync(instance, _managedMods, ModrinthService, syncProgress, _shutdownCts.Token);
+            }
+
+            await EnsureJavaRuntimeAsync(requiredJava, _shutdownCts.Token);
+
+            SaveSettings();
+            StatusText = $"Запуск {instance.Name}...";
+            ProgressValue = 92;
+            string instanceDir = InstanceService.GetInstanceDirectory(instance.Id);
+            if (launchAccount.Type == AccountType.ElyBy)
+            {
+                try
+                {
+                    string cslDir = Path.Combine(instanceDir, "CustomSkinLoader");
+                    Directory.CreateDirectory(cslDir);
+                    string cslCfg = Path.Combine(cslDir, "CustomSkinLoader.json");
+                    string elyCslJson = "{\n" +
+                        "  \"enable\": true,\n" +
+                        "  \"loadlist\": [\n" +
+                        "    {\n" +
+                        "      \"name\": \"Ely.by\",\n" +
+                        "      \"type\": \"Ely.by\"\n" +
+                        "    }\n" +
+                        "  ]\n" +
+                        "}\n";
+                    File.WriteAllText(cslCfg, elyCslJson, new UTF8Encoding(false));
+                }
+                catch (Exception ex)
+                {
+                    Log.Catch(ex, "PlayInstanceAsync:WriteElyBySkin");
+                }
+            }
+            if (launchAccount.Type == AccountType.Offline && PlayerSkinBytes != null && PlayerSkinBytes.Length > 0)
+            {
+                try
+                {
+                    string cslDir = Path.Combine(instanceDir, "CustomSkinLoader");
+                    Directory.CreateDirectory(cslDir);
+                    string localSkinPng = Path.Combine(cslDir, $"{cleanNick}.png");
+                    File.WriteAllBytes(localSkinPng, PlayerSkinBytes);
+
+                    string cslCfg = Path.Combine(cslDir, "CustomSkinLoader.json");
+                    string offlineCslJson = "{\n" +
+                        "  \"enable\": true,\n" +
+                        "  \"loadlist\": [\n" +
+                        "    {\n" +
+                        "      \"name\": \"Local\",\n" +
+                        "      \"type\": \"Legacy\",\n" +
+                        $"      \"skin\": \"CustomSkinLoader/{cleanNick}.png\"\n" +
+                        "    }\n" +
+                        "  ]\n" +
+                        "}\n";
+                    File.WriteAllText(cslCfg, offlineCslJson, new UTF8Encoding(false));
+                }
+                catch (Exception ex)
+                {
+                    Log.Catch(ex, "PlayInstanceAsync:WriteOfflineSkin");
+                }
+            }
 
             await EnsureJavaRuntimeAsync(requiredJava, _shutdownCts.Token);
 
@@ -1010,12 +1314,12 @@ public sealed partial class MainViewModel : ViewModelBase
             StatusText = $"Запуск {instance.Name}...";
             ProgressValue = 92;
 
-            string instanceDir = InstanceService.GetInstanceDirectory(instance.Id);
             int ramToUse = instance.CustomRamMb ?? AllocatedRamMb;
+            string userType = launchAccount.Type == AccountType.Microsoft ? "msa" : "legacy";
 
             Process? startedProcess = null;
             var request = new LaunchRequest(
-                Username: cleanNick,
+                Username: launchAccount.Username,
                 VersionId: versionIdToLaunch,
                 VanillaVersionId: vanillaVersionId,
                 GameDirectory: instanceDir,
@@ -1023,7 +1327,10 @@ public sealed partial class MainViewModel : ViewModelBase
                 AutoConnectServer: instance.AutoConnectServer,
                 AllocatedRamMb: ramToUse,
                 RequiredJavaMajor: requiredJava,
-                ExtraJvmArgs: instance.ExtraJvmArgs);
+                ExtraJvmArgs: instance.ExtraJvmArgs,
+                Uuid: launchAccount.Uuid,
+                AccessToken: launchAccount.AccessToken,
+                UserType: userType);
 
             await LauncherService.LaunchAsync(
                 request,
@@ -1047,11 +1354,13 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
+            IsStatusError = true;
             StatusText = "Превышено время ожидания ответа от сервера. Попробуйте ещё раз.";
             StatusTextColor = "#F87171";
         }
         catch (Exception ex)
         {
+            IsStatusError = true;
             StatusText = $"Ошибка: {ex.Message}";
             StatusTextColor = "#F87171";
         }
@@ -1085,7 +1394,6 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            IsStatusError = true;
         }
         catch (Exception ex)
         {
@@ -1095,6 +1403,7 @@ public sealed partial class MainViewModel : ViewModelBase
         finally
         {
             sessionTimer.Stop();
+            gameProcess.Dispose();
             InstanceService.RecordPlayTime(instance, sessionTimer.Elapsed);
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -1257,7 +1566,7 @@ public sealed partial class MainViewModel : ViewModelBase
             SaveInstalledVersions();
         }
 
-        bool hasEmotes = Directory.Exists(emotesFolder) && Directory.GetFiles(emotesFolder, "*", SearchOption.AllDirectories).Length > 0;
+        bool hasEmotes = Directory.Exists(emotesFolder) && Directory.EnumerateFiles(emotesFolder, "*", SearchOption.AllDirectories).Any();
         if (official.IncludeEmotes)
         {
             if (!hasEmotes || IsEmotesUpdateAvailable)
@@ -1284,7 +1593,7 @@ public sealed partial class MainViewModel : ViewModelBase
             SaveInstalledVersions();
         }
 
-        bool hasShaders = Directory.Exists(shadersFolder) && Directory.GetFiles(shadersFolder, "*", SearchOption.AllDirectories).Length > 0;
+        bool hasShaders = Directory.Exists(shadersFolder) && Directory.EnumerateFiles(shadersFolder, "*", SearchOption.AllDirectories).Any();
         if (official.IncludeShaders)
         {
             if (!hasShaders || IsShadersUpdateAvailable)
@@ -1312,7 +1621,7 @@ public sealed partial class MainViewModel : ViewModelBase
             SaveInstalledVersions();
         }
 
-        bool hasResources = Directory.Exists(resourcePacksFolder) && Directory.GetFiles(resourcePacksFolder, "*", SearchOption.AllDirectories).Length > 0;
+        bool hasResources = Directory.Exists(resourcePacksFolder) && Directory.EnumerateFiles(resourcePacksFolder, "*", SearchOption.AllDirectories).Any();
         if (official.IncludeResourcePacks)
         {
             if (!hasResources || IsResourcesUpdateAvailable)
@@ -1546,9 +1855,9 @@ public sealed partial class MainViewModel : ViewModelBase
         bool hasOfficialClient = File.Exists(officialJar) && new FileInfo(officialJar).Length > 0 && File.Exists(officialJson);
 
         bool hasFabricLoader = Directory.Exists(librariesFolder) &&
-                               Directory.GetFiles(librariesFolder, "fabric-loader-*.jar", SearchOption.AllDirectories).Length > 0;
+                               Directory.EnumerateFiles(librariesFolder, "fabric-loader-*.jar", SearchOption.AllDirectories).Any();
 
-        bool hasAssets = Directory.Exists(assetsFolder) && Directory.GetDirectories(assetsFolder).Length > 0;
+        bool hasAssets = Directory.Exists(assetsFolder) && Directory.EnumerateDirectories(assetsFolder).Any();
 
         return hasOfficialClient && hasFabricLoader && hasAssets;
     }
@@ -1789,54 +2098,61 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private void SaveInstalledVersions()
     {
-        try
+        lock (_settingsIoLock)
         {
-            Directory.CreateDirectory(GamePath);
-            var versions = new
+            try
             {
-                Core = CurrentCoreVersion,
-                Modpack = CurrentModpackVersion,
-                Visual = CurrentVisualVersion,
-                Emotes = CurrentEmotesVersion,
-                Shaders = CurrentShadersVersion,
-                Resources = CurrentResourcesVersion,
-                Launcher = CurrentLauncherVersion
-            };
+                Directory.CreateDirectory(GamePath);
+                var versions = new
+                {
+                    Core = CurrentCoreVersion,
+                    Modpack = CurrentModpackVersion,
+                    Visual = CurrentVisualVersion,
+                    Emotes = CurrentEmotesVersion,
+                    Shaders = CurrentShadersVersion,
+                    Resources = CurrentResourcesVersion,
+                    Launcher = CurrentLauncherVersion
+                };
 
-            string json = JsonSerializer.Serialize(versions, new JsonSerializerOptions { WriteIndented = true });
-            string tmpPath = _versionsFilePath + ".tmp";
-            File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
-            File.Move(tmpPath, _versionsFilePath, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            Log.Catch(ex, "MainViewModel:SaveInstalledVersions");
+                string json = JsonSerializer.Serialize(versions, IndentedJsonOptions);
+                string tmpPath = _versionsFilePath + ".tmp";
+                File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
+                File.Move(tmpPath, _versionsFilePath, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "MainViewModel:SaveInstalledVersions");
+            }
         }
     }
 
     private void SaveSettings()
     {
-        try
+        lock (_settingsIoLock)
         {
-            Directory.CreateDirectory(GamePath);
-            var settings = new
+            _hasPendingSettingsSave = false;
+            try
             {
-                AllocatedRamMb,
-                CloseAfterLaunch,
-                UserZoomScale,
-                SelectedInstanceId = _selectedInstanceId,
-                HasCompletedTutorial
-            };
+                Directory.CreateDirectory(GamePath);
+                var settings = new
+                {
+                    AllocatedRamMb,
+                    CloseAfterLaunch,
+                    UserZoomScale,
+                    SelectedInstanceId = _selectedInstanceId,
+                    HasCompletedTutorial
+                };
 
-            string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-            string tmpPath = _settingsFilePath + ".tmp";
-            File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
-            File.Move(tmpPath, _settingsFilePath, overwrite: true);
-            SaveInstalledVersions();
-        }
-        catch (Exception ex)
-        {
-            Log.Catch(ex, "MainViewModel:SaveSettings");
+                string json = JsonSerializer.Serialize(settings, IndentedJsonOptions);
+                string tmpPath = _settingsFilePath + ".tmp";
+                File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
+                File.Move(tmpPath, _settingsFilePath, overwrite: true);
+                SaveInstalledVersions();
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "MainViewModel:SaveSettings");
+            }
         }
     }
 
@@ -1965,6 +2281,16 @@ public sealed partial class MainViewModel : ViewModelBase
 
     protected override void OnDisposing()
     {
+        _saveSettingsDebounceCts?.Cancel();
+        _saveSettingsDebounceCts?.Dispose();
+        _saveSettingsDebounceCts = null;
+        if (_hasPendingSettingsSave)
+            SaveSettings();
+
+        _msaLoginCts?.Cancel();
+        _msaLoginCts?.Dispose();
+        _msaLoginCts = null;
+
         _shutdownCts.Cancel();
         _shutdownCts.Dispose();
 

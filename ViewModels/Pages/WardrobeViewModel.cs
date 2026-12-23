@@ -24,6 +24,8 @@ namespace CapeLandLauncher.ViewModels.Pages;
 
 public sealed partial class WardrobeItemViewModel : ObservableObject
 {
+    private readonly WardrobeViewModel _owner;
+
     public string Id { get; }
     public string Title { get; }
     public string Author { get; }
@@ -41,7 +43,7 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
     [ObservableProperty] private bool _isSelected;
     [ObservableProperty] private bool _isLiking;
 
-    public string PriceBadgeText => $"♥ {LikesCount}";
+    public string PriceBadgeText => LikesCount.ToString();
     public string ModelLabel => string.Equals(ModelType, "slim", StringComparison.OrdinalIgnoreCase) ? "Slim" : "Classic";
     public string ActionButtonText => "Надеть";
 
@@ -54,7 +56,8 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
         string modelType,
         WardrobeCategory category,
         int likesCount,
-        bool likedByMe)
+        bool likedByMe,
+        WardrobeViewModel owner)
     {
         Id = id;
         Title = title;
@@ -65,7 +68,11 @@ public sealed partial class WardrobeItemViewModel : ObservableObject
         Category = category;
         _likesCount = likesCount;
         _likedByMe = likedByMe;
+        _owner = owner;
     }
+
+    [RelayCommand]
+    private void Select() => _owner.PreviewItemCommand.Execute(this);
 
     public void DisposeThumbnail()
     {
@@ -83,6 +90,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     private readonly ConcurrentDictionary<string, byte[]> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<WardrobeItemViewModel> _loadedItems = new();
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _previewCts;
 
     public MainViewModel Main { get; }
     public ObservableCollection<WardrobeItemViewModel> VisibleItems { get; } = new();
@@ -98,6 +106,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     [ObservableProperty] private string _emptyStateMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isStatusError;
+    [ObservableProperty] private bool _isStatusSuccess;
 
     [ObservableProperty] private byte[]? _previewSkinBytes;
     [ObservableProperty] private byte[]? _previewCapeBytes;
@@ -195,6 +204,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     public void ResetForLogout()
     {
         _loadCts?.Cancel();
+        _previewCts?.Cancel();
         IsPreviewingCustom = false;
         if (SelectedItem != null)
         {
@@ -205,6 +215,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         PreviewCapeBytes = null;
         StatusMessage = string.Empty;
         IsStatusError = false;
+        IsStatusSuccess = false;
     }
 
     public void OnActivated()
@@ -273,6 +284,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     [RelayCommand]
     private void ResetPreview()
     {
+        _previewCts?.Cancel();
         IsPreviewingCustom = false;
         if (SelectedItem != null)
         {
@@ -283,6 +295,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         PreviewCapeBytes = Main.PlayerCapeBytes;
         StatusMessage = string.Empty;
         IsStatusError = false;
+        IsStatusSuccess = false;
     }
 
     [RelayCommand]
@@ -322,6 +335,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         EmptyStateMessage = string.Empty;
         StatusMessage = string.Empty;
         IsStatusError = false;
+        IsStatusSuccess = false;
 
         ClearLoadedItems();
 
@@ -394,10 +408,15 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             return;
         }
 
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        _previewCts = new CancellationTokenSource();
+        CancellationToken ct = _previewCts.Token;
+
         try
         {
-            byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, CancellationToken.None);
-            if (bytes == null) return;
+            byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, ct);
+            if (bytes == null || ct.IsCancellationRequested || SelectedItem != item) return;
 
             IsPreviewingCustom = true;
             if (item.Category == WardrobeCategory.Skins)
@@ -411,6 +430,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
             InspectTrigger++;
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (Exception ex)
         {
             Log.Catch(ex, "WardrobeViewModel:PreviewItem");
@@ -421,10 +443,11 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     private async Task ToggleLikeAsync(WardrobeItemViewModel? item)
     {
         if (item == null || item.IsLiking) return;
-        if (Main.CurrentProfile == null)
+        if (Main.CurrentProfile == null || Main.CurrentProfile.Type != AccountType.CapeLand)
         {
-            StatusMessage = "Войдите в аккаунт, чтобы оценивать скины.";
+            IsStatusSuccess = false;
             IsStatusError = true;
+            StatusMessage = "Войдите в аккаунт CapeLand, чтобы оценивать скины.";
             return;
         }
 
@@ -433,7 +456,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         {
             string url = $"{BaseSiteUrl}/api/catalog/skins/{Uri.EscapeDataString(item.Id)}/like";
             using var req = new HttpRequestMessage(HttpMethod.Post, url);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.Token);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.AccessToken);
 
             using var res = await HttpClientPool.Shared.SendAsync(req);
             string body = await res.Content.ReadAsStringAsync();
@@ -461,8 +484,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            IsStatusSuccess = false;
             IsStatusError = true;
+            StatusMessage = ex.Message;
         }
         finally
         {
@@ -473,72 +497,99 @@ public sealed partial class WardrobeViewModel : ViewModelBase
     [RelayCommand]
     private async Task EquipItemAsync(WardrobeItemViewModel? item)
     {
-        if (item == null) return;
+        if (item == null || IsEquipping) return;
         if (Main.CurrentProfile == null)
         {
-            StatusMessage = "Сначала войдите в аккаунт.";
+            IsStatusSuccess = false;
             IsStatusError = true;
+            StatusMessage = "Сначала выберите или создайте аккаунт.";
+            return;
+        }
+
+        if (Main.CurrentProfile.Type == AccountType.Microsoft)
+        {
+            IsStatusSuccess = false;
+            IsStatusError = true;
+            StatusMessage = "Для аккаунтов Microsoft скин меняется на сайте minecraft.net.";
+            return;
+        }
+
+        if (Main.CurrentProfile.Type == AccountType.ElyBy)
+        {
+            IsStatusSuccess = false;
+            IsStatusError = true;
+            StatusMessage = "Для аккаунтов Ely.by скин меняется на сайте ely.by.";
             return;
         }
 
         IsEquipping = true;
-        StatusMessage = "Экипировка...";
         IsStatusError = false;
+        IsStatusSuccess = false;
+        StatusMessage = "Экипировка...";
 
         try
         {
-            string equipUrl = $"{BaseSiteUrl}/api/catalog/skins/{Uri.EscapeDataString(item.Id)}/equip";
-            using var req = new HttpRequestMessage(HttpMethod.Post, equipUrl);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.Token);
+            byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, CancellationToken.None);
+            if (bytes == null || bytes.Length == 0)
+                throw new Exception("Не удалось загрузить текстуру скина.");
 
-            using var res = await HttpClientPool.Shared.SendAsync(req);
-            string resBody = await res.Content.ReadAsStringAsync();
-
-            if (!res.IsSuccessStatusCode)
+            if (Main.CurrentProfile.Type == AccountType.CapeLand)
             {
-                string errMsg = $"Ошибка сервера (HTTP {(int)res.StatusCode})";
+                string equipUrl = $"{BaseSiteUrl}/api/catalog/skins/{Uri.EscapeDataString(item.Id)}/equip";
+                using var req = new HttpRequestMessage(HttpMethod.Post, equipUrl);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Main.CurrentProfile.AccessToken);
+
+                using var res = await HttpClientPool.Shared.SendAsync(req);
+                string resBody = await res.Content.ReadAsStringAsync();
+
+                if (!res.IsSuccessStatusCode)
+                {
+                    string errMsg = $"Ошибка сервера (HTTP {(int)res.StatusCode})";
+                    try
+                    {
+                        using var errDoc = JsonDocument.Parse(resBody);
+                        if (errDoc.RootElement.TryGetProperty("error", out var ep))
+                            errMsg = ep.GetString() ?? errMsg;
+                    }
+                    catch
+                    {
+                    }
+                    throw new Exception(errMsg);
+                }
+
+                string? freshSkinUrl = null;
                 try
                 {
-                    using var errDoc = JsonDocument.Parse(resBody);
-                    if (errDoc.RootElement.TryGetProperty("error", out var ep))
-                        errMsg = ep.GetString() ?? errMsg;
+                    using var doc = JsonDocument.Parse(resBody);
+                    freshSkinUrl = doc.RootElement.TryGetProperty("skin_url", out var sp) ? sp.GetString() : null;
                 }
                 catch
                 {
                 }
-                throw new Exception(errMsg);
-            }
 
-            string? freshSkinUrl = null;
-            try
-            {
-                using var doc = JsonDocument.Parse(resBody);
-                freshSkinUrl = doc.RootElement.TryGetProperty("skin_url", out var sp) ? sp.GetString() : null;
-            }
-            catch
-            {
-            }
-
-            byte[]? bytes = await FetchTextureBytesAsync(item.TextureUrl, CancellationToken.None);
-            if (bytes != null)
-            {
                 string resolvedUrl = !string.IsNullOrWhiteSpace(freshSkinUrl)
                     ? ResolveSiteUrl(freshSkinUrl)
                     : item.TextureUrl;
 
                 Main.UpdateProfileSkin(resolvedUrl, bytes);
-                PreviewSkinBytes = bytes;
+            }
+            else
+            {
+                Main.UpdateProfileSkin(string.Empty, bytes);
             }
 
+            PreviewSkinBytes = bytes;
             IsPreviewingCustom = false;
             InspectTrigger++;
-            StatusMessage = $"Скин «{item.Title}» надет!";
             IsStatusError = false;
+            IsStatusSuccess = true;
+            StatusMessage = $"Скин «{item.Title}» надет!";
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            IsStatusSuccess = false;
             IsStatusError = true;
+            StatusMessage = ex.Message;
         }
         finally
         {
@@ -576,7 +627,9 @@ public sealed partial class WardrobeViewModel : ViewModelBase
 
     private async Task<string?> FetchAuthedJsonAsync(string url, CancellationToken ct)
     {
-        string? token = Main.CurrentProfile?.Token;
+        string? token = Main.CurrentProfile?.Type == AccountType.CapeLand
+            ? Main.CurrentProfile.AccessToken
+            : null;
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         if (!string.IsNullOrWhiteSpace(token))
         {
@@ -589,7 +642,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         return await res.Content.ReadAsStringAsync(ct);
     }
 
-    private static (List<WardrobeItemViewModel> Items, int TotalPages) ParseCatalogResponse(string json, WardrobeCategory category)
+    private (List<WardrobeItemViewModel> Items, int TotalPages) ParseCatalogResponse(string json, WardrobeCategory category)
     {
         var list = new List<WardrobeItemViewModel>();
         int totalPages = 1;
@@ -639,7 +692,7 @@ public sealed partial class WardrobeViewModel : ViewModelBase
             int likes = obj.TryGetProperty("likes_count", out var lk) && lk.TryGetInt32(out int lkVal) ? lkVal : 0;
             bool likedByMe = obj.TryGetProperty("liked_by_me", out var lbm) && lbm.GetBoolean();
 
-            list.Add(new WardrobeItemViewModel(id, title, author, textureUrl, textureUrl, model, category, likes, likedByMe));
+            list.Add(new WardrobeItemViewModel(id, title, author, textureUrl, textureUrl, model, category, likes, likedByMe, this));
         }
 
         return (list, totalPages);
@@ -774,11 +827,12 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         _loadCts?.Dispose();
         _loadCts = null;
 
-        foreach (var item in _loadedItems)
-            item.DisposeThumbnail();
-        _loadedItems.Clear();
-        VisibleItems.Clear();
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        _previewCts = null;
 
+        _textureCache.Clear();
+        ClearLoadedItems();
         base.OnDisposing();
     }
 }

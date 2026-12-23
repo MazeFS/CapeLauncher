@@ -5,126 +5,18 @@
              x:Class="CapeLandLauncher.Views.Pages.HomeView"
              x:DataType="pages:HomeViewModel">
 
-	<UserControl.Styles>
-		<Style Selector="Panel.hero-character">
-			<Setter Property="RenderTransform">
-				<ScaleTransform ScaleX="1" ScaleY="1"/>
-			</Setter>
-			<Style.Animations>
-				<Animation Delay="0:0:0.15" Duration="0:0:0.40" FillMode="Both" Easing="CubicEaseOut">
-					<KeyFrame Cue="0%">
-						<Setter Property="Opacity" Value="0"/>
-						<Setter Property="ScaleTransform.ScaleX" Value="0.90"/>
-						<Setter Property="ScaleTransform.ScaleY" Value="0.90"/>
-					</KeyFrame>
-					<KeyFrame Cue="100%">
-						<Setter Property="Opacity" Value="1"/>
-						<Setter Property="ScaleTransform.ScaleX" Value="1.0"/>
-						<Setter Property="ScaleTransform.ScaleY" Value="1.0"/>
-					</KeyFrame>
-				</Animation>
-			</Style.Animations>
-		</Style>
-
-		<Style Selector="StackPanel.hero-nickname">
-			<Setter Property="RenderTransform">
-				<TranslateTransform Y="0"/>
-			</Setter>
-			<Style.Animations>
-				<Animation Delay="0:0:0.35" Duration="0:0:0.25" FillMode="Both" Easing="CubicEaseOut">
-					<KeyFrame Cue="0%">
-						<Setter Property="Opacity" Value="0"/>
-						<Setter Property="TranslateTransform.Y" Value="10"/>
-					</KeyFrame>
-					<KeyFrame Cue="100%">
-						<Setter Property="Opacity" Value="1"/>
-						<Setter Property="TranslateTransform.Y" Value="0"/>
-					</KeyFrame>
-				</Animation>
-			</Style.Animations>
-		</Style>
-
-		<Style Selector="Button.controls-fade">
-			<Setter Property="RenderTransform">
-				<TranslateTransform Y="0"/>
-			</Setter>
-			<Style.Animations>
-				<Animation Delay="0:0:0.40" Duration="0:0:0.28" FillMode="Both" Easing="CubicEaseOut">
-					<KeyFrame Cue="0%">
-						<Setter Property="Opacity" Value="0"/>
-						<Setter Property="TranslateTransform.Y" Value="8"/>
-					</KeyFrame>
-					<KeyFrame Cue="100%">
-						<Setter Property="Opacity" Value="1"/>
-						<Setter Property="TranslateTransform.Y" Value="0"/>
-					</KeyFrame>
-				</Animation>
-			</Style.Animations>
-		</Style>
-
-		<Style Selector="StackPanel.stats-fade">
-			<Setter Property="RenderTransform">
-				<TranslateTransform Y="0"/>
-			</Setter>
-			<Style.Animations>
-				<Animation Delay="0:0:0.44" Duration="0:0:0.28" FillMode="Both" Easing="CubicEaseOut">
-					<KeyFrame Cue="0%">
-						<Setter Property="Opacity" Value="0"/>
-						<Setter Property="TranslateTransform.Y" Value="8"/>
-					</KeyFrame>
-					<KeyFrame Cue="100%">
-						<Setter Property="Opacity" Value="1"/>
-						<Setter Property="TranslateTransform.Y" Value="0"/>
-					</KeyFrame>
-				</Animation>
-			</Style.Animations>
-		</Style>
-
-		<Style Selector="Grid.footer-fade">
-			<Setter Property="RenderTransform">
-				<TranslateTransform Y="0"/>
-			</Setter>
-			<Style.Animations>
-				<Animation Delay="0:0:0.42" Duration="0:0:0.28" FillMode="Both" Easing="CubicEaseOut">
-					<KeyFrame Cue="0%">
-						<Setter Property="Opacity" Value="0"/>
-						<Setter Property="TranslateTransform.Y" Value="8"/>
-					</KeyFrame>
-					<KeyFrame Cue="100%">
-						<Setter Property="Opacity" Value="1"/>
-						<Setter Property="TranslateTransform.Y" Value="0"/>
-					</KeyFrame>
-				</Animation>
-			</Style.Animations>
-		</Style>
-
-		<Style Selector="Rectangle.divider-fade">
-			<Style.Animations>
-				<Animation Delay="0:0:0.40" Duration="0:0:0.25" FillMode="Both" Easing="CubicEaseOut">
-					<KeyFrame Cue="0%">
-						<Setter Property="Opacity" Value="0"/>
-					</KeyFrame>
-					<KeyFrame Cue="100%">
-						<Setter Property="Opacity" Value="1"/>
-					</KeyFrame>
-				</Animation>
-			</Style.Animations>
-		</Style>
-	</UserControl.Styles>
-
 	<Panel>
 		<Grid RowDefinitions="*, Auto, Auto">
 
 			<Grid Grid.Row="0" ColumnDefinitions="1.0*, 1.1*, 1.0*" Margin="0,0,0,18">
 
-				<Grid Grid.Column="0" RowDefinitions="Auto, *, Auto, Auto" Margin="0,0,14,0">
-					
-
-					<Button Grid.Row="2"
-					        Command="{Binding Main.OpenNewsDetailModalCommand}"
-					        Classes="pill-action-btn controls-fade"
+				<StackPanel Grid.Column="0"
+				            VerticalAlignment="Bottom"
+				            Spacing="10"
+				            Margin="0,0,14,6">
+					<Button Command="{Binding Main.OpenNewsDetailModalCommand}"
+					        Classes="pill-action-btn"
 					        Padding="12"
-					        Margin="0,0,0,10"
 					        HorizontalAlignment="Stretch"
 					        HorizontalContentAlignment="Stretch"
 					        ToolTip.Tip="Читать подробнее">
@@ -152,17 +44,15 @@
 						</StackPanel>
 					</Button>
 
-					<Button Grid.Row="3"
-					        Command="{Binding OpenActiveInstanceManageCommand}"
-					        Classes="pill-action-btn controls-fade"
+					<Button Command="{Binding OpenActiveInstanceManageCommand}"
+					        Classes="pill-action-btn"
 					        Padding="16,14"
-					        Margin="0,0,0,6"
 					        HorizontalAlignment="Stretch"
 					        HorizontalContentAlignment="Stretch"
 					        ToolTip.Tip="Настроить текущую сборку">
 						<Grid ColumnDefinitions="*, Auto">
 							<StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
-								<TextBlock Text="Текущая сборка:" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+								<TextBlock Text="Текущая сборка" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="SemiBold"/>
 								<TextBlock Text="{Binding ActiveInstanceName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
 								<TextBlock Text="{Binding ActiveInstanceSubtitle}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5"/>
 							</StackPanel>
@@ -179,44 +69,41 @@
 							</Border>
 						</Grid>
 					</Button>
-				</Grid>
+				</StackPanel>
 
 				<Grid Grid.Column="1" RowDefinitions="Auto, *">
-					<StackPanel Grid.Row="0" Classes="hero-nickname" HorizontalAlignment="Center" Spacing="4" Margin="0,4,0,0">
+					<StackPanel Grid.Row="0" HorizontalAlignment="Center" Spacing="4" Margin="0,4,0,0">
 						<TextBlock Text="{Binding Main.PlayerUsername}" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="21" HorizontalAlignment="Center"/>
 						<Border Background="{DynamicResource AccentHeaderBgBrush}" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,2" HorizontalAlignment="Center">
 							<TextBlock Text="{Binding Main.PlayerRank}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold"/>
 						</Border>
 					</StackPanel>
 
-					<Panel Grid.Row="1" Classes="hero-character">
-						<controls:Skin3DControl SkinBytes="{Binding Main.PlayerSkinBytes}"
-						                        CapeBytes="{Binding Main.PlayerCapeBytes}"
-						                        ClickCommand="{Binding Main.OpenAccountModalCommand}"
-						                        EnableRareAnimations="True"
-						                        TrackMouse="True"
-						                        IsRenderingActive="{Binding Main.IsHomeSkinActive}"
-						                        Margin="0,4"/>
-					</Panel>
+					<controls:Skin3DControl Grid.Row="1"
+					                        SkinBytes="{Binding Main.PlayerSkinBytes}"
+					                        CapeBytes="{Binding Main.PlayerCapeBytes}"
+					                        ClickCommand="{Binding Main.OpenAccountModalCommand}"
+					                        EnableRareAnimations="True"
+					                        TrackMouse="True"
+					                        IsRenderingActive="{Binding Main.IsHomeSkinActive}"
+					                        Margin="0,4"/>
 				</Grid>
 
-				<Grid Grid.Column="2">
-					<StackPanel Classes="stats-fade"
-					            Spacing="5"
-					            HorizontalAlignment="Right"
-					            VerticalAlignment="Bottom"
-					            Margin="0,0,4,10">
-						<TextBlock Text="{Binding StatPlayTimeText, StringFormat='Наиграно: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
-						<TextBlock Text="{Binding StatMobsKilledText, StringFormat='Убито мобов: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
-						<TextBlock Text="{Binding StatBlocksPlacedText, StringFormat='Поставлено блоков: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
-						<TextBlock Text="{Binding StatBlocksBrokenText, StringFormat='Сломано блоков: {0}'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="12" TextAlignment="Right"/>
-					</StackPanel>
-				</Grid>
+				<StackPanel Grid.Column="2"
+				            Spacing="5"
+				            HorizontalAlignment="Right"
+				            VerticalAlignment="Bottom"
+				            Margin="0,0,4,10">
+					<TextBlock Text="{Binding StatPlayTimeText, StringFormat='Наиграно: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextAlignment="Right"/>
+					<TextBlock Text="{Binding StatMobsKilledText, StringFormat='Убито мобов: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextAlignment="Right"/>
+					<TextBlock Text="{Binding StatBlocksPlacedText, StringFormat='Поставлено блоков: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextAlignment="Right"/>
+					<TextBlock Text="{Binding StatBlocksBrokenText, StringFormat='Сломано блоков: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextAlignment="Right"/>
+				</StackPanel>
 			</Grid>
 
-			<Rectangle Grid.Row="1" Classes="divider-fade" Height="1" Fill="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
+			<Rectangle Grid.Row="1" Height="1" Fill="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
 
-			<Grid Grid.Row="2" Classes="footer-fade" RowDefinitions="Auto, Auto">
+			<Grid Grid.Row="2" RowDefinitions="Auto, Auto">
 				<StackPanel Grid.Row="0" HorizontalAlignment="Center" Spacing="5" Margin="0,0,0,10">
 					<TextBlock Text="{Binding Main.StatusText}" Classes="status-text" Classes.error="{Binding Main.IsStatusError}" FontSize="12" HorizontalAlignment="Center" TextWrapping="Wrap"/>
 					<ProgressBar Value="{Binding Main.ProgressValue}" Maximum="100" Height="4" Width="320" CornerRadius="2" Background="{DynamicResource ProgressBgBrush}" Foreground="{DynamicResource ProgressFgBrush}" IsVisible="{Binding Main.IsBusy}"/>
@@ -225,13 +112,15 @@
 				<Button Grid.Row="1" Command="{Binding PlayCommand}" IsEnabled="{Binding !Main.IsBusy}" Classes="stepped-play-btn">
 					<StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
 						<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="14" Height="14" Foreground="{DynamicResource TextOnAccentBrush}"/>
-						<TextBlock Text="{Binding PlayButtonText}" FontFamily="{StaticResource MinecraftFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}" VerticalAlignment="Center"/>
+						<TextBlock Text="{Binding PlayButtonText}" FontFamily="{StaticResource MinecraftFont}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}" VerticalAlignment="Center"/>
 					</StackPanel>
 				</Button>
 			</Grid>
 		</Grid>
 
-		<Panel IsVisible="{Binding IsTutorialOpen}" ZIndex="30">
+		<Panel IsVisible="{Binding IsTutorialOpen}"
+		       KeyboardNavigation.TabNavigation="Cycle"
+		       ZIndex="30">
 			<Border Background="{DynamicResource OverlayBackdropBrush}" CornerRadius="16"/>
 			<Border Classes="modal-card"
 			        Background="{DynamicResource BgModalBrush}"

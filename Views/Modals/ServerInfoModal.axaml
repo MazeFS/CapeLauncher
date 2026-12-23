@@ -16,7 +16,7 @@
 
 			<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,16">
 				<TextBlock Grid.Column="0" Text="CAPELAND SERVER" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="20" VerticalAlignment="Center"/>
-				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" ToolTip.Tip="Закрыть">
 					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 			</Grid>
@@ -24,17 +24,16 @@
 			<Border Grid.Row="1" Background="{DynamicResource BgCardBrush}" CornerRadius="16" Padding="18">
 				<Grid RowDefinitions="Auto, Auto, *">
 					<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,8">
-						<TextBlock Grid.Column="0" Text="ОНЛАЙН" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" VerticalAlignment="Center"/>
+						<TextBlock Grid.Column="0" Text="Онлайн" Foreground="{DynamicResource TextMutedBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
 						<Border Grid.Column="1" Background="{DynamicResource AccentHeaderBgBrush}" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="9,3">
 							<TextBlock Text="{Binding Main.OnlineCountText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold"/>
 						</Border>
 					</Grid>
 
-					<StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7" Margin="0,0,0,14">
-						<Ellipse Width="7" Height="7" Fill="{DynamicResource StatusSuccessBrush}" IsVisible="{Binding Main.IsServerOnline}" VerticalAlignment="Center"/>
-						<Ellipse Width="7" Height="7" Fill="{DynamicResource TextSubtleBrush}" IsVisible="{Binding !Main.IsServerOnline}" VerticalAlignment="Center"/>
-						<TextBlock Text="{Binding Main.ServerStateText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"/>
-					</StackPanel>
+					<Panel Grid.Row="1" Margin="0,0,0,14">
+						<TextBlock Text="{Binding Main.ServerStateText}" Foreground="{DynamicResource StatusSuccessBrush}" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding Main.IsServerOnline}"/>
+						<TextBlock Text="{Binding Main.ServerStateText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" IsVisible="{Binding !Main.IsServerOnline}"/>
+					</Panel>
 
 					<Panel Grid.Row="2">
 						<TextBlock Text="Сейчас на сервере никого нет"

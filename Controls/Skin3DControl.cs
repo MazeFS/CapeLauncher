@@ -1,6 +1,7 @@
 ﻿#nullable enable
 using Avalonia;
 using Avalonia.Controls;
+using CapeLandLauncher.Services;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -94,14 +95,21 @@ public sealed class Skin3DControl : Panel
     private static readonly SKPaint PaintBack = CreateShadePaint(0.80f);
     private static readonly SKPaint PaintBot = CreateShadePaint(0.74f);
     private static readonly Comparison<ProjectedFace> DepthComparison = static (a, b) => a.Depth.CompareTo(b.Depth);
+    private static readonly float[] GlowPositions = { 0f, 0.55f, 1f };
+    private static readonly float[] ShadowPositions = { 0f, 0.48f, 1f };
 
     private readonly Image _viewport;
     private readonly List<ProjectedFace> _faces = new(96);
     private readonly SKPaint _effectPaint = new() { IsAntialias = true };
+    private readonly SKColor[] _glowColors = new SKColor[3];
+    private readonly SKColor[] _shadowColors = new SKColor[3];
 
     private TopLevel? _topLevel;
     private SKBitmap? _skinBitmap;
     private SKBitmap? _capeBitmap;
+    private bool _hasSecondLayer = true;
+    private bool _isLegacy32;
+    private bool _isSlimSkin;
     private SKSurface? _skSurface;
     private SKImageInfo _surfaceInfo;
     private WriteableBitmap? _bufA;
@@ -109,6 +117,10 @@ public sealed class Skin3DControl : Panel
     private bool _useBufA;
     private bool _isAttached;
     private bool _frameScheduled;
+
+    private SKShader? _cachedShadowShader;
+    private float _cachedShadowRadius = -1f;
+    private byte _cachedShadowAlpha;
 
     private float _yaw = 22f;
     private float _pitch = 8f;
@@ -146,8 +158,6 @@ public sealed class Skin3DControl : Panel
         ClipToBounds = true;
         Cursor = new Cursor(StandardCursorType.Hand);
 
-        _skinBitmap = CreateProceduralSteveBitmap();
-
         _viewport = new Image
         {
             Stretch = Stretch.Uniform,
@@ -181,53 +191,50 @@ public sealed class Skin3DControl : Panel
         return new SKPaint { IsAntialias = false, ColorFilter = filter };
     }
 
-    private static SKBitmap CreateProceduralSteveBitmap()
-    {
-        var bmp = new SKBitmap(64, 64, SKColorType.Bgra8888, SKAlphaType.Premul);
-        using var canvas = new SKCanvas(bmp);
-        canvas.Clear(SKColors.Transparent);
-
-        using var p = new SKPaint();
-        void Fill(int x, int y, int w, int h, SKColor color)
-        {
-            p.Color = color;
-            canvas.DrawRect(x, y, w, h, p);
-        }
-
-        var skin = new SKColor(0xC6, 0x90, 0x6F);
-        var hair = new SKColor(0x46, 0x2F, 0x1D);
-        var shirt = new SKColor(0x1E, 0x9E, 0xA8);
-        var pants = new SKColor(0x2D, 0x35, 0x7A);
-        var shoes = new SKColor(0x45, 0x45, 0x4A);
-        var eyeBlue = new SKColor(0x42, 0x38, 0x9E);
-
-        Fill(0, 0, 32, 16, skin);
-        Fill(8, 0, 8, 8, hair);
-        Fill(0, 8, 32, 2, hair);
-        Fill(9, 11, 1, 1, SKColors.White);
-        Fill(10, 11, 1, 1, eyeBlue);
-        Fill(13, 11, 1, 1, eyeBlue);
-        Fill(14, 11, 1, 1, SKColors.White);
-        Fill(10, 14, 4, 1, new SKColor(0x8D, 0x57, 0x42));
-
-        Fill(16, 16, 24, 16, shirt);
-        Fill(40, 16, 16, 6, shirt);
-        Fill(40, 22, 16, 10, skin);
-        Fill(32, 48, 16, 6, shirt);
-        Fill(32, 54, 16, 10, skin);
-        Fill(0, 16, 16, 14, pants);
-        Fill(0, 30, 16, 2, shoes);
-        Fill(16, 48, 16, 14, pants);
-        Fill(16, 62, 16, 2, shoes);
-
-        return bmp;
-    }
 
     private static SKBitmap? DecodeBytes(byte[]? bytes)
     {
         if (bytes == null || bytes.Length < 24) return null;
         try { return SKBitmap.Decode(bytes); }
         catch { return null; }
+    }
+
+    private static SKBitmap LoadDefaultSkinBitmap()
+    {
+        try
+        {
+            var uri = new Uri("avares://CapeLandLauncher/Assets/steve.png");
+            if (AssetLoader.Exists(uri))
+            {
+                using var stream = AssetLoader.Open(uri);
+                var decoded = SKBitmap.Decode(stream);
+                if (decoded != null) return decoded;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "Skin3DControl:LoadDefaultSkinBitmap");
+        }
+
+        return new SKBitmap(64, 64, SKColorType.Bgra8888, SKAlphaType.Premul);
+    }
+
+    private void UpdateSkinBitmap(byte[]? bytes)
+    {
+        var old = _skinBitmap;
+        var next = DecodeBytes(bytes) ?? LoadDefaultSkinBitmap();
+        _skinBitmap = next;
+        _hasSecondLayer = next.Height >= next.Width;
+        _isLegacy32 = next.Height * 2 == next.Width;
+        _isSlimSkin = IsSlimSkin(next);
+        old?.Dispose();
+    }
+
+    private void UpdateCapeBitmap(byte[]? bytes)
+    {
+        var old = _capeBitmap;
+        _capeBitmap = DecodeBytes(bytes);
+        old?.Dispose();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -244,8 +251,8 @@ public sealed class Skin3DControl : Panel
                 win.PropertyChanged += OnHostWindowPropertyChanged;
         }
 
-        _skinBitmap ??= DecodeBytes(SkinBytes) ?? CreateProceduralSteveBitmap();
-        _capeBitmap ??= DecodeBytes(CapeBytes);
+        UpdateSkinBitmap(SkinBytes);
+        UpdateCapeBitmap(CapeBytes);
         _lastFrameTime = _animClock.Elapsed.TotalSeconds;
         _lastRenderSec = 0;
         RenderFrame();
@@ -268,6 +275,10 @@ public sealed class Skin3DControl : Panel
         }
 
         _viewport.Source = null;
+
+        _cachedShadowShader?.Dispose();
+        _cachedShadowShader = null;
+        _cachedShadowRadius = -1f;
 
         _skSurface?.Dispose();
         _skSurface = null;
@@ -325,17 +336,19 @@ public sealed class Skin3DControl : Panel
 
         if (change.Property == SkinBytesProperty)
         {
-            var old = _skinBitmap;
-            _skinBitmap = DecodeBytes(SkinBytes) ?? CreateProceduralSteveBitmap();
-            old?.Dispose();
-            RenderFrame();
+            if (_isAttached)
+            {
+                UpdateSkinBitmap(SkinBytes);
+                RenderFrame();
+            }
         }
         else if (change.Property == CapeBytesProperty)
         {
-            var old = _capeBitmap;
-            _capeBitmap = DecodeBytes(CapeBytes);
-            old?.Dispose();
-            RenderFrame();
+            if (_isAttached)
+            {
+                UpdateCapeBitmap(CapeBytes);
+                RenderFrame();
+            }
         }
         else if (change.Property == InspectTriggerProperty && change.GetNewValue<int>() > 0)
         {
@@ -599,9 +612,10 @@ public sealed class Skin3DControl : Panel
             _bufB = new WriteableBitmap(size, dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
         }
 
-        if (_skSurface == null) return;
+        if (_skSurface == null || _bufA == null || _bufB == null) return;
 
-        _skinBitmap ??= DecodeBytes(SkinBytes) ?? CreateProceduralSteveBitmap();
+        if (_skinBitmap == null)
+            UpdateSkinBitmap(SkinBytes);
 
         double nowSec = _animClock.Elapsed.TotalSeconds;
         UpdateAnimations(nowSec);
@@ -620,9 +634,9 @@ public sealed class Skin3DControl : Panel
             ? _yaw
             : _yaw + _inspectYawOffset + MathF.Sin((float)nowSec * 0.55f) * 6f;
 
-        DrawCharacter(canvas, pxW, pxH, _skinBitmap, _capeBitmap, autoYaw, _pitch);
+        DrawCharacter(canvas, pxW, pxH, _skinBitmap!, _capeBitmap, autoYaw, _pitch);
 
-        var target = _useBufA ? _bufA! : _bufB!;
+        var target = _useBufA ? _bufA : _bufB;
         _useBufA = !_useBufA;
 
         using (var fb = target.Lock())
@@ -643,16 +657,15 @@ public sealed class Skin3DControl : Panel
         byte centerAlpha = (byte)Math.Clamp(MathF.Round(22f * pulse), 12, 30);
         byte midAlpha = (byte)Math.Clamp(MathF.Round(8f * pulse), 4, 14);
 
+        _glowColors[0] = new SKColor(195, 210, 245, centerAlpha);
+        _glowColors[1] = new SKColor(140, 160, 215, midAlpha);
+        _glowColors[2] = SKColors.Transparent;
+
         using var shader = SKShader.CreateRadialGradient(
             new SKPoint(gx, gy),
             radius,
-            new[]
-            {
-                new SKColor(195, 210, 245, centerAlpha),
-                new SKColor(140, 160, 215, midAlpha),
-                SKColors.Transparent
-            },
-            new[] { 0f, 0.55f, 1f },
+            _glowColors,
+            GlowPositions,
             SKShaderTileMode.Clamp);
 
         _effectPaint.Shader = shader;
@@ -666,26 +679,30 @@ public sealed class Skin3DControl : Panel
         float footY = pxH * 0.51f + 16.5f * scale;
         float lift = Math.Max(0f, -_bobY);
         float shrink = Math.Clamp(1.0f - lift * 0.12f, 0.78f, 1.05f);
-        float radiusX = 7.4f * scale * shrink;
+        float radiusX = MathF.Round(7.4f * scale * shrink * 10f) * 0.1f;
         byte shadowAlpha = (byte)Math.Clamp(MathF.Round(92f * shrink), 40, 105);
+
+        if (_cachedShadowShader == null || MathF.Abs(_cachedShadowRadius - radiusX) > 0.05f || _cachedShadowAlpha != shadowAlpha)
+        {
+            _cachedShadowShader?.Dispose();
+            _shadowColors[0] = new SKColor(0, 0, 0, shadowAlpha);
+            _shadowColors[1] = new SKColor(0, 0, 0, (byte)(shadowAlpha / 2));
+            _shadowColors[2] = SKColors.Transparent;
+            _cachedShadowShader = SKShader.CreateRadialGradient(
+                SKPoint.Empty,
+                MathF.Max(1f, radiusX),
+                _shadowColors,
+                ShadowPositions,
+                SKShaderTileMode.Clamp);
+            _cachedShadowRadius = radiusX;
+            _cachedShadowAlpha = shadowAlpha;
+        }
 
         canvas.Save();
         canvas.Translate(footX, footY);
         canvas.Scale(1.0f, 0.32f);
 
-        using var shader = SKShader.CreateRadialGradient(
-            new SKPoint(0, 0),
-            radiusX,
-            new[]
-            {
-                new SKColor(0, 0, 0, shadowAlpha),
-                new SKColor(0, 0, 0, (byte)(shadowAlpha / 2)),
-                SKColors.Transparent
-            },
-            new[] { 0f, 0.48f, 1f },
-            SKShaderTileMode.Clamp);
-
-        _effectPaint.Shader = shader;
+        _effectPaint.Shader = _cachedShadowShader;
         canvas.DrawCircle(0, 0, radiusX, _effectPaint);
         _effectPaint.Shader = null;
         canvas.Restore();
@@ -721,9 +738,9 @@ public sealed class Skin3DControl : Panel
         float uvScale = Math.Max(1f, skin.Width / 64f);
         _faces.Clear();
 
-        bool hasSecondLayer = skin.Height >= skin.Width;
-        bool isLegacy32 = skin.Height * 2 == skin.Width;
-        bool isSlim = IsSlimSkin(skin);
+        bool hasSecondLayer = _hasSecondLayer;
+        bool isLegacy32 = _isLegacy32;
+        bool isSlim = _isSlimSkin;
         float armW = isSlim ? 3f : 4f;
         float armPivotX = isSlim ? 5.50f : 6.00f;
 
@@ -806,6 +823,17 @@ public sealed class Skin3DControl : Panel
     private readonly record struct ProjectedFace(SKBitmap Texture, SKRect SrcRect, SKRect DestRect, SKMatrix Matrix, float Depth, SKPaint Paint);
     private readonly record struct BoxUvs(SKRect Front, SKRect Back, SKRect Left, SKRect Right, SKRect Top, SKRect Bottom);
 
+    private static Vector3 TransformVertex(
+        Vector3 v,
+        Vector3 localCenter,
+        Matrix4x4 localRot,
+        Vector3 pivot,
+        Matrix4x4 viewRot)
+    {
+        var p = Vector3.Transform(v + localCenter, localRot) + pivot;
+        return Vector3.Transform(p, viewRot);
+    }
+
     private static void AddBoxFaces(
         List<ProjectedFace> output, SKBitmap texture, float uvScale,
         Vector3 localCenter, Vector3 size, float inflate,
@@ -816,20 +844,14 @@ public sealed class Skin3DControl : Panel
         float hy = size.Y * 0.5f + inflate;
         float hz = size.Z * 0.5f + inflate;
 
-        Vector3 Transform(Vector3 v)
-        {
-            var p = Vector3.Transform(v + localCenter, localRot) + pivot;
-            return Vector3.Transform(p, viewRot);
-        }
-
-        var p000 = Transform(new Vector3(-hx, -hy, -hz));
-        var p100 = Transform(new Vector3(hx, -hy, -hz));
-        var p010 = Transform(new Vector3(-hx, hy, -hz));
-        var p110 = Transform(new Vector3(hx, hy, -hz));
-        var p001 = Transform(new Vector3(-hx, -hy, hz));
-        var p101 = Transform(new Vector3(hx, -hy, hz));
-        var p011 = Transform(new Vector3(-hx, hy, hz));
-        var p111 = Transform(new Vector3(hx, hy, hz));
+        var p000 = TransformVertex(new Vector3(-hx, -hy, -hz), localCenter, localRot, pivot, viewRot);
+        var p100 = TransformVertex(new Vector3(hx, -hy, -hz), localCenter, localRot, pivot, viewRot);
+        var p010 = TransformVertex(new Vector3(-hx, hy, -hz), localCenter, localRot, pivot, viewRot);
+        var p110 = TransformVertex(new Vector3(hx, hy, -hz), localCenter, localRot, pivot, viewRot);
+        var p001 = TransformVertex(new Vector3(-hx, -hy, hz), localCenter, localRot, pivot, viewRot);
+        var p101 = TransformVertex(new Vector3(hx, -hy, hz), localCenter, localRot, pivot, viewRot);
+        var p011 = TransformVertex(new Vector3(-hx, hy, hz), localCenter, localRot, pivot, viewRot);
+        var p111 = TransformVertex(new Vector3(hx, hy, hz), localCenter, localRot, pivot, viewRot);
 
         TryAddQuad(output, texture, uvScale, uvs.Front, p001, p101, p011, p111, cx, cy, scale, depthBias, PaintFront);
         TryAddQuad(output, texture, uvScale, uvs.Back, p100, p000, p110, p010, cx, cy, scale, depthBias, PaintBack);

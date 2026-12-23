@@ -18,14 +18,14 @@
 					<TextBlock Text="ПЕРВЫЙ ЗАПУСК CAPELAND" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="19"/>
 					<TextBlock Text="Выберите дополнительные компоненты для комфортной игры на сервере:" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
 				</StackPanel>
-				<Button Grid.Column="1" Command="{Binding CancelCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top">
+				<Button Grid.Column="1" Command="{Binding CancelCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top" ToolTip.Tip="Закрыть">
 					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 			</Grid>
 
 			<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16">
 				<StackPanel Spacing="8">
-					<TextBlock Text="ДОПОЛНИТЕЛЬНЫЕ КОМПОНЕНТЫ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5" Margin="0,0,0,4"/>
+					<TextBlock Text="Дополнительные компоненты" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
 					<CheckBox IsChecked="{Binding IncludeVisualMods, Mode=TwoWay}" Content="Визуальные моды (анимации и эффекты)" Classes="mc-check"/>
 					<CheckBox IsChecked="{Binding IncludeShaders, Mode=TwoWay}" Content="Наборы шейдеров" Classes="mc-check"/>
 					<CheckBox IsChecked="{Binding IncludeResourcePacks, Mode=TwoWay}" Content="Фирменные ресурс-паки" Classes="mc-check"/>

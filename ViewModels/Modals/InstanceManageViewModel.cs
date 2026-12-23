@@ -123,8 +123,13 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     private readonly HttpClient _thumbHttpClient;
     private const int PageSize = 20;
 
+    private static readonly Regex VersionSuffixRegex = new(
+        @"[-_+](?:mc|fabric|quilt|neoforge|forge|v)?[-_+.a-z]*\d.*$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private readonly MainViewModel _main;
     private readonly IGamePathService _gamePathService;
+    private CancellationTokenSource? _modalCts = new();
     private CancellationTokenSource? _modSearchCts;
     private CancellationTokenSource? _loaderCts;
     private int _currentOffset;
@@ -175,6 +180,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _statusColor = "#A1A1AA";
     [ObservableProperty] private bool _isStatusError;
+    [ObservableProperty] private bool _isStatusSuccess;
 
     public bool IsGeneralTab => SelectedTabIndex == 0;
     public bool IsVersionTab => SelectedTabIndex == 1;
@@ -255,11 +261,11 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         }
 
         LoadIconPreview();
-        LoadSavedIcons();
-        RefreshMods();
-        RefreshWorlds();
+        _ = LoadSavedIconsAsync();
 
         if (IsVersionTab && HasModLoader) _ = LoadLoaderVersionsAsync();
+        if (IsModsTab) _ = RefreshModsAsync();
+        if (IsWorldsTab) _ = RefreshWorldsAsync();
         if (IsLogsTab) _ = LoadLogsAsync();
         if (IsModrinthPanelOpen) _ = SearchModrinthAsync();
     }
@@ -267,6 +273,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     partial void OnStatusColorChanged(string value)
     {
         IsStatusError = string.Equals(value, "#F87171", StringComparison.OrdinalIgnoreCase);
+        IsStatusSuccess = string.Equals(value, "#E4E4E7", StringComparison.OrdinalIgnoreCase);
     }
 
     partial void OnSelectedTabIndexChanged(int value)
@@ -279,10 +286,10 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
         if (IsVersionTab && HasModLoader && AvailableLoaderVersions.Count == 0)
             _ = LoadLoaderVersionsAsync();
-        if (IsModsTab)
-            RefreshMods();
-        if (IsWorldsTab)
-            RefreshWorlds();
+        if (IsModsTab && InstalledMods.Count == 0)
+            _ = RefreshModsAsync();
+        if (IsWorldsTab && InstalledWorlds.Count == 0)
+            _ = RefreshWorldsAsync();
         if (IsLogsTab)
             _ = LoadLogsAsync();
     }
@@ -312,10 +319,10 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     public async Task ExportToMrpackAsync(string outputPath)
     {
         if (IsExporting) return;
+        CancellationToken ct = _modalCts?.Token ?? new CancellationToken(true);
         IsExporting = true;
         StatusMessage = "Подготовка экспорта .mrpack...";
         StatusColor = "#A1A1AA";
-        IsStatusError = false;
 
         try
         {
@@ -329,18 +336,20 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 outputPath,
                 includeResourcePacks: true,
                 includeShaderPacks: true,
-                progress: progress);
+                progress: progress,
+                cancellationToken: ct);
 
             StatusMessage = $"Сборка сохранена: {Path.GetFileName(outputPath)}";
             StatusColor = "#E4E4E7";
-            IsStatusError = false;
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
             Log.Catch(ex, "InstanceManageViewModel:ExportToMrpack");
             StatusMessage = ex.Message;
             StatusColor = "#F87171";
-            IsStatusError = true;
         }
         finally
         {
@@ -381,7 +390,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         {
             using var stream = _main.InstanceService.OpenInstanceIconStream(Instance);
             if (stream != null)
-                next = new Bitmap(stream);
+                next = Bitmap.DecodeToWidth(stream, 128);
         }
         catch (Exception ex)
         {
@@ -395,39 +404,61 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         old?.Dispose();
     }
 
-    private void LoadSavedIcons()
+    private async Task LoadSavedIconsAsync()
     {
-        ClearSavedIcons();
+        CancellationToken ct = _modalCts?.Token ?? new CancellationToken(true);
+        if (ct.IsCancellationRequested) return;
 
-        foreach (Uri assetUri in _main.InstanceService.GetBuiltInIconAssets())
+        var built = await Task.Run(() =>
         {
-            var item = new SavedIconOptionViewModel(assetUri);
-            if (item.Preview != null)
-            {
-                item.IsSelected = string.IsNullOrEmpty(Instance.CustomIconPath) &&
-                                  string.Equals(Instance.IconKey, $"preset:{item.FileName}", StringComparison.OrdinalIgnoreCase);
-                SavedIcons.Add(item);
-            }
-            else
-            {
-                item.Dispose();
-            }
-        }
+            var list = new List<SavedIconOptionViewModel>();
 
-        foreach (string path in _main.InstanceService.GetSavedIconFiles())
+            foreach (Uri assetUri in _main.InstanceService.GetBuiltInIconAssets())
+            {
+                if (ct.IsCancellationRequested) break;
+                var item = new SavedIconOptionViewModel(assetUri);
+                if (item.Preview != null)
+                {
+                    item.IsSelected = string.IsNullOrEmpty(Instance.CustomIconPath) &&
+                                      string.Equals(Instance.IconKey, $"preset:{item.FileName}", StringComparison.OrdinalIgnoreCase);
+                    list.Add(item);
+                }
+                else
+                {
+                    item.Dispose();
+                }
+            }
+
+            foreach (string path in _main.InstanceService.GetSavedIconFiles())
+            {
+                if (ct.IsCancellationRequested) break;
+                var item = new SavedIconOptionViewModel(path);
+                if (item.Preview != null)
+                {
+                    item.IsSelected = string.Equals(item.FileName, Instance.CustomIconPath, StringComparison.OrdinalIgnoreCase);
+                    list.Add(item);
+                }
+                else
+                {
+                    item.Dispose();
+                }
+            }
+
+            return list;
+        }, ct).ConfigureAwait(false);
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            var item = new SavedIconOptionViewModel(path);
-            if (item.Preview != null)
+            if (ct.IsCancellationRequested || _modalCts == null)
             {
-                item.IsSelected = string.Equals(item.FileName, Instance.CustomIconPath, StringComparison.OrdinalIgnoreCase);
-                SavedIcons.Add(item);
+                foreach (var item in built) item.Dispose();
+                return;
             }
-            else
-            {
-                item.Dispose();
-            }
-        }
-        HasSavedIcons = SavedIcons.Count > 0;
+
+            ClearSavedIcons();
+            foreach (var item in built) SavedIcons.Add(item);
+            HasSavedIcons = SavedIcons.Count > 0;
+        });
     }
 
     private void ClearSavedIcons()
@@ -464,7 +495,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         {
             _main.InstanceService.SetCustomIcon(Instance, imageBytes);
             LoadIconPreview();
-            LoadSavedIcons();
+            _ = LoadSavedIconsAsync();
             _main.RefreshProfiles();
             _main.RefreshActiveInstanceUi();
             StatusMessage = "Иконка сохранена в общую папку icons.";
@@ -609,27 +640,32 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     [RelayCommand]
     private async Task ReinstallCoreAsync()
     {
+        if (IsReinstallingCore || _main.IsBusy) return;
+        CancellationToken ct = _modalCts?.Token ?? new CancellationToken(true);
         IsReinstallingCore = true;
         StatusMessage = "Проверка и загрузка ядра...";
         StatusColor = "#A1A1AA";
-        IsStatusError = false;
 
         try
         {
-            await _main.EnsureInstanceCoreInstalledAsync(Instance, new Progress<(double Percent, string Status)>(p =>
-            {
-                Dispatcher.UIThread.Post(() => StatusMessage = p.Status);
-            }));
+            await _main.EnsureInstanceCoreInstalledAsync(
+                Instance,
+                new Progress<(double Percent, string Status)>(p =>
+                {
+                    Dispatcher.UIThread.Post(() => StatusMessage = p.Status);
+                }),
+                ct);
 
             StatusMessage = "Ядро и библиотеки проверены и готовы к запуску.";
             StatusColor = "#E4E4E7";
-            IsStatusError = false;
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
             StatusColor = "#F87171";
-            IsStatusError = true;
         }
         finally
         {
@@ -637,16 +673,24 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
-    private void RefreshMods()
-    {
-        InstalledMods.Clear();
-        foreach (var entry in _main.InstanceService.GetInstalledMods(Instance))
-        {
-            InstalledMods.Add(new LocalModItemViewModel(entry, Instance.IsOfficialServer, this));
-        }
+    private void RefreshMods() => _ = RefreshModsAsync();
 
-        UpdateModrinthInstalledStates();
+    [RelayCommand]
+    private async Task RefreshModsAsync()
+    {
+        CancellationToken ct = _modalCts?.Token ?? new CancellationToken(true);
+        if (ct.IsCancellationRequested) return;
+
+        var entries = await Task.Run(() => _main.InstanceService.GetInstalledMods(Instance), ct).ConfigureAwait(false);
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (ct.IsCancellationRequested || _modalCts == null) return;
+            InstalledMods.Clear();
+            foreach (var entry in entries)
+                InstalledMods.Add(new LocalModItemViewModel(entry, Instance.IsOfficialServer, this));
+            UpdateModrinthInstalledStates();
+        });
     }
 
     private void UpdateModrinthInstalledStates()
@@ -678,11 +722,7 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 if (raw.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
                     raw = Path.GetFileNameWithoutExtension(raw);
 
-                string stripped = Regex.Replace(
-                    raw,
-                    @"[-_+](?:mc|fabric|quilt|neoforge|forge|v)?[-_+.a-z]*\d.*$",
-                    string.Empty,
-                    RegexOptions.IgnoreCase);
+                string stripped = VersionSuffixRegex.Replace(raw, string.Empty);
                 normalizedNames.Add(NormalizeToken(string.IsNullOrWhiteSpace(stripped) ? raw : stripped));
             }
         }
@@ -941,10 +981,10 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
     public async Task InstallModrinthHitAsync(ModrinthHitViewModel hitVm)
     {
         if (hitVm.IsInstalling || hitVm.IsInstalled) return;
+        CancellationToken ct = _modalCts?.Token ?? new CancellationToken(true);
         hitVm.IsInstalling = true;
         StatusMessage = $"Установка {hitVm.Title}...";
         StatusColor = "#A1A1AA";
-        IsStatusError = false;
 
         try
         {
@@ -962,7 +1002,8 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 new Progress<(double Percent, string Status)>(p =>
                 {
                     Dispatcher.UIThread.Post(() => StatusMessage = p.Status);
-                }));
+                }),
+                ct);
 
             if (files.Count > 0)
             {
@@ -975,13 +1016,14 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
                 ? $"Установлен {hitVm.Title} (+{files.Count - 1} завис.)"
                 : $"Установлен {hitVm.Title}";
             StatusColor = "#E4E4E7";
-            IsStatusError = false;
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
             StatusColor = "#F87171";
-            IsStatusError = true;
         }
         finally
         {
@@ -995,16 +1037,24 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
         ModrinthResults.Clear();
     }
 
-    [RelayCommand]
-    private void RefreshWorlds()
-    {
-        InstalledWorlds.Clear();
-        foreach (var w in _main.InstanceService.GetInstalledWorlds(Instance))
-        {
-            InstalledWorlds.Add(new WorldItemViewModel(w, this, _gamePathService));
-        }
-    }
+    private void RefreshWorlds() => _ = RefreshWorldsAsync();
 
+    [RelayCommand]
+    private async Task RefreshWorldsAsync()
+    {
+        CancellationToken ct = _modalCts?.Token ?? new CancellationToken(true);
+        if (ct.IsCancellationRequested) return;
+
+        var worlds = await Task.Run(() => _main.InstanceService.GetInstalledWorlds(Instance), ct).ConfigureAwait(false);
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (ct.IsCancellationRequested || _modalCts == null) return;
+            InstalledWorlds.Clear();
+            foreach (var w in worlds)
+                InstalledWorlds.Add(new WorldItemViewModel(w, this, _gamePathService));
+        });
+    }
     public void DeleteWorld(WorldItemViewModel item)
     {
         _main.InstanceService.DeleteWorld(Instance, item.FolderName);
@@ -1062,6 +1112,9 @@ public sealed partial class InstanceManageViewModel : ViewModelBase
 
     private void DisposeResources()
     {
+        _modalCts?.Cancel();
+        _modalCts?.Dispose();
+        _modalCts = null;
         _modSearchCts?.Cancel();
         _modSearchCts?.Dispose();
         _modSearchCts = null;

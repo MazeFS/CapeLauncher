@@ -21,14 +21,12 @@
 		<Style Selector="Border.tile-card:pointerover">
 			<Setter Property="BorderBrush" Value="{DynamicResource BorderCardHoverBrush}"/>
 		</Style>
+		<Style Selector="Border.tile-card:focus-visible">
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+		</Style>
 		<Style Selector="Border.tile-card.active">
 			<Setter Property="BorderBrush" Value="{DynamicResource BorderCheckboxCheckedBrush}"/>
-			<Setter Property="Background">
-				<LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-					<GradientStop Color="{DynamicResource BgCardHover}" Offset="0.0"/>
-					<GradientStop Color="{DynamicResource BgCard}" Offset="1.0"/>
-				</LinearGradientBrush>
-			</Setter>
+			<Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}"/>
 		</Style>
 
 		<Style Selector="Border.search-drawer">
@@ -37,8 +35,8 @@
 			<Setter Property="ClipToBounds" Value="True"/>
 			<Setter Property="Transitions">
 				<Transitions>
-					<DoubleTransition Property="Width" Duration="0:0:0.22" Easing="CubicEaseOut"/>
-					<DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
+					<DoubleTransition Property="Width" Duration="0:0:0.20" Easing="CubicEaseOut"/>
+					<DoubleTransition Property="Opacity" Duration="0:0:0.16"/>
 				</Transitions>
 			</Setter>
 		</Style>
@@ -54,8 +52,11 @@
 			<TextBlock Grid.Column="0" Text="ПРОФИЛИ И СБОРКИ" FontFamily="{StaticResource MinecraftFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="17" VerticalAlignment="Center"/>
 
 			<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-				<Border Classes="search-drawer" Classes.open="{Binding IsSearchExpanded}">
+				<Border Classes="search-drawer"
+				        Classes.open="{Binding IsSearchExpanded}"
+				        IsHitTestVisible="{Binding IsSearchExpanded}">
 					<TextBox Text="{Binding SearchQuery, Mode=TwoWay}"
+					         IsTabStop="{Binding IsSearchExpanded}"
 					         Watermark="Поиск..."
 					         Classes="modern-input"
 					         Padding="12,8"
@@ -117,10 +118,14 @@
 										<DataTemplate x:DataType="pages:ProfileTileViewModel">
 											<Border Classes="tile-card"
 											        Classes.active="{Binding IsActive}"
+											        Focusable="True"
 											        PointerPressed="OnTilePointerPressed"
 											        Width="228"
 											        Padding="15"
 											        Margin="0,0,12,12">
+												<Border.KeyBindings>
+													<KeyBinding Gesture="Enter" Command="{Binding SelectCommand}"/>
+												</Border.KeyBindings>
 												<Grid RowDefinitions="Auto, Auto, Auto">
 
 													<Grid Grid.Row="0" ColumnDefinitions="Auto, *" Margin="0,0,0,12">
@@ -138,7 +143,7 @@
 															<Border Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="6" Padding="7,2">
 																<TextBlock Text="{Binding PlayTimeText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
 															</Border>
-															<Border Background="{DynamicResource AccentPrimaryStart}" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsActive}">
+															<Border Background="{DynamicResource AccentPrimaryBrush}" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsActive}">
 																<TextBlock Text="Активна" Foreground="{DynamicResource TextOnAccentBrush}" FontSize="10.5" FontWeight="Bold"/>
 															</Border>
 															<Border Background="{DynamicResource BgCardPressedBrush}" CornerRadius="6" Padding="7,2" IsVisible="{Binding IsHidden}">
@@ -167,7 +172,7 @@
 														        HorizontalAlignment="Stretch"
 														        HorizontalContentAlignment="Center">
 															<StackPanel Orientation="Horizontal" Spacing="6">
-																<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="11" Height="11" Foreground="{DynamicResource TextOnAccentBrush}"/>
+																<PathIcon Data="M8,5.14V19.14L19,12.14L8,5.14Z" Width="11" Height="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
 																<TextBlock Text="Играть" FontSize="12" FontWeight="SemiBold"/>
 															</StackPanel>
 														</Button>

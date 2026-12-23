@@ -43,8 +43,8 @@ public sealed class VersionManifestService : IVersionManifestService
     private readonly string _cachePath;
     private readonly HttpClient _httpClient;
 
-    private List<McVersionEntry>? _memoryVersionsCache;
-    private DateTimeOffset _memoryCacheTime;
+    private sealed record VersionCacheSnapshot(List<McVersionEntry> Versions, DateTimeOffset CachedAt);
+    private volatile VersionCacheSnapshot? _memoryVersionsCache;
 
     private static readonly string[] ManifestUrls =
     {
@@ -66,10 +66,11 @@ public sealed class VersionManifestService : IVersionManifestService
         bool forceRefresh = false,
         CancellationToken cancellationToken = default)
     {
-        if (!forceRefresh && _memoryVersionsCache != null &&
-            DateTimeOffset.UtcNow - _memoryCacheTime < TimeSpan.FromMinutes(30))
+        VersionCacheSnapshot? snapshot = _memoryVersionsCache;
+        if (!forceRefresh && snapshot != null &&
+            DateTimeOffset.UtcNow - snapshot.CachedAt < TimeSpan.FromMinutes(30))
         {
-            return FilterVersions(_memoryVersionsCache, releasesOnly);
+            return FilterVersions(snapshot.Versions, releasesOnly);
         }
 
         string diskCacheFile = Path.Combine(_cachePath, "version_manifest_v2.json");
@@ -84,8 +85,7 @@ public sealed class VersionManifestService : IVersionManifestService
                     List<McVersionEntry> parsed = ParseManifestVersions(cachedJson);
                     if (parsed.Count > 0)
                     {
-                        _memoryVersionsCache = parsed;
-                        _memoryCacheTime = DateTimeOffset.UtcNow;
+                        _memoryVersionsCache = new VersionCacheSnapshot(parsed, DateTimeOffset.UtcNow);
                         return FilterVersions(parsed, releasesOnly);
                     }
                 }
@@ -102,8 +102,7 @@ public sealed class VersionManifestService : IVersionManifestService
             List<McVersionEntry> parsed = ParseManifestVersions(json);
             if (parsed.Count > 0)
             {
-                _memoryVersionsCache = parsed;
-                _memoryCacheTime = DateTimeOffset.UtcNow;
+                _memoryVersionsCache = new VersionCacheSnapshot(parsed, DateTimeOffset.UtcNow);
                 await WriteAllTextAtomicAsync(diskCacheFile, json, cancellationToken);
                 return FilterVersions(parsed, releasesOnly);
             }
@@ -114,7 +113,7 @@ public sealed class VersionManifestService : IVersionManifestService
             List<McVersionEntry> parsed = ParseManifestVersions(staleJson);
             if (parsed.Count > 0)
             {
-                _memoryVersionsCache = parsed;
+                _memoryVersionsCache = new VersionCacheSnapshot(parsed, DateTimeOffset.UtcNow);
                 return FilterVersions(parsed, releasesOnly);
             }
         }
@@ -386,12 +385,12 @@ public sealed class VersionManifestService : IVersionManifestService
         string vanillaJsonPath = Path.Combine(vanillaJsonDir, $"{mcVersion.Id}.json");
         Directory.CreateDirectory(vanillaJsonDir);
 
-        string vanillaJsonContent = File.Exists(vanillaJsonPath)
-            ? await File.ReadAllTextAsync(vanillaJsonPath, cancellationToken)
-            : await GetStringWithFallbackAsync(BuildMojangMirrors(mcVersion.Url), cancellationToken);
-
-        if (!File.Exists(vanillaJsonPath))
+        string? vanillaJsonContent = await TryReadValidJsonAsync(vanillaJsonPath, cancellationToken);
+        if (vanillaJsonContent == null)
+        {
+            vanillaJsonContent = await GetStringWithFallbackAsync(BuildMojangMirrors(mcVersion.Url), cancellationToken);
             await WriteAllTextAtomicAsync(vanillaJsonPath, vanillaJsonContent, cancellationToken);
+        }
 
         using var vanillaDoc = JsonDocument.Parse(vanillaJsonContent);
         var root = vanillaDoc.RootElement;
@@ -436,29 +435,38 @@ public sealed class VersionManifestService : IVersionManifestService
             !string.IsNullOrWhiteSpace(loaderVersion))
         {
             string loaderLabel = loaderType == ModLoaderType.Quilt ? "Quilt" : "Fabric";
-            progress?.Report((25, $"Загрузка профиля {loaderLabel} {loaderVersion}..."));
-            string encMc = Uri.EscapeDataString(mcVersion.Id);
-            string encLoader = Uri.EscapeDataString(loaderVersion);
+            string expectedId = $"{loaderLabel.ToLowerInvariant()}-loader-{loaderVersion}-{mcVersion.Id}";
+            string cachedLoaderJsonPath = Path.Combine(versionsDir, expectedId, $"{expectedId}.json");
+            string? loaderJsonContent = await TryReadValidJsonAsync(cachedLoaderJsonPath, cancellationToken);
+            bool fromCache = loaderJsonContent != null;
 
-            string[] profileUrls = loaderType == ModLoaderType.Quilt
-                ? new[]
-                {
-                    $"https://meta.quiltmc.org/v3/versions/loader/{encMc}/{encLoader}/profile/json",
-                    $"https://bmclapi2.bangbang93.com/quilt-meta/v3/versions/loader/{encMc}/{encLoader}/profile/json"
-                }
-                : new[]
-                {
-                    $"https://meta.fabricmc.net/v2/versions/loader/{encMc}/{encLoader}/profile/json",
-                    $"https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/loader/{encMc}/{encLoader}/profile/json"
-                };
+            if (loaderJsonContent == null)
+            {
+                progress?.Report((25, $"Загрузка профиля {loaderLabel} {loaderVersion}..."));
+                string encMc = Uri.EscapeDataString(mcVersion.Id);
+                string encLoader = Uri.EscapeDataString(loaderVersion);
 
-            string loaderJsonContent = await GetStringWithFallbackAsync(profileUrls, cancellationToken);
+                string[] profileUrls = loaderType == ModLoaderType.Quilt
+                    ? new[]
+                    {
+                        $"https://meta.quiltmc.org/v3/versions/loader/{encMc}/{encLoader}/profile/json",
+                        $"https://bmclapi2.bangbang93.com/quilt-meta/v3/versions/loader/{encMc}/{encLoader}/profile/json"
+                    }
+                    : new[]
+                    {
+                        $"https://meta.fabricmc.net/v2/versions/loader/{encMc}/{encLoader}/profile/json",
+                        $"https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/loader/{encMc}/{encLoader}/profile/json"
+                    };
+
+                loaderJsonContent = await GetStringWithFallbackAsync(profileUrls, cancellationToken);
+            }
+
             using var loaderDoc = JsonDocument.Parse(loaderJsonContent);
             var fRoot = loaderDoc.RootElement;
 
             finalVersionId = fRoot.TryGetProperty("id", out var fidProp) && fidProp.ValueKind == JsonValueKind.String
-                ? fidProp.GetString() ?? $"{mcVersion.Id}-{loaderLabel.ToLowerInvariant()}-{loaderVersion}"
-                : $"{mcVersion.Id}-{loaderLabel.ToLowerInvariant()}-{loaderVersion}";
+                ? fidProp.GetString() ?? expectedId
+                : expectedId;
 
             if (fRoot.TryGetProperty("mainClass", out var fmcProp) && fmcProp.ValueKind == JsonValueKind.String)
             {
@@ -467,8 +475,12 @@ public sealed class VersionManifestService : IVersionManifestService
             }
 
             string loaderDir = Path.Combine(versionsDir, finalVersionId);
-            Directory.CreateDirectory(loaderDir);
-            await WriteAllTextAtomicAsync(Path.Combine(loaderDir, $"{finalVersionId}.json"), loaderJsonContent, cancellationToken);
+            string loaderJsonPath = Path.Combine(loaderDir, $"{finalVersionId}.json");
+            if (!fromCache || !File.Exists(loaderJsonPath))
+            {
+                Directory.CreateDirectory(loaderDir);
+                await WriteAllTextAtomicAsync(loaderJsonPath, loaderJsonContent, cancellationToken);
+            }
 
             string defaultRepo = loaderType == ModLoaderType.Quilt
                 ? "https://maven.quiltmc.org/repository/release/"
@@ -662,9 +674,19 @@ public sealed class VersionManifestService : IVersionManifestService
             psi.ArgumentList.Add(_sharedPath);
 
             using var proc = Process.Start(psi) ?? throw new Exception($"Не удалось запустить установщик {loaderType}.");
-            string stdout = await proc.StandardOutput.ReadToEndAsync(ct);
-            string stderr = await proc.StandardError.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct);
+            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+            Task<string> stderrTask = proc.StandardError.ReadToEndAsync(ct);
+            try
+            {
+                await Task.WhenAll(stdoutTask, stderrTask, proc.WaitForExitAsync(ct));
+            }
+            catch
+            {
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                throw;
+            }
+            string stdout = stdoutTask.Result;
+            string stderr = stderrTask.Result;
 
             if (proc.ExitCode != 0 && !File.Exists(targetJson))
             {
@@ -1019,10 +1041,32 @@ public sealed class VersionManifestService : IVersionManifestService
         throw lastEx ?? new Exception($"Не удалось скачать {Path.GetFileName(destPath)}.");
     }
 
+    private static async Task<string?> TryReadValidJsonAsync(string path, CancellationToken ct)
+    {
+        var fi = new FileInfo(path);
+        if (!fi.Exists || fi.Length == 0) return null;
+
+        try
+        {
+            string content = await File.ReadAllTextAsync(path, ct);
+            using var _ = JsonDocument.Parse(content);
+            return content;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static bool IsValidFile(string path, long expectedSize, string? expectedSha1)
     {
-        if (!File.Exists(path)) return false;
-        long len = new FileInfo(path).Length;
+        var fi = new FileInfo(path);
+        if (!fi.Exists) return false;
+        long len = fi.Length;
         if (len == 0) return false;
         if (expectedSize > 0 && len != expectedSize) return false;
         if (expectedSize <= 0 && !string.IsNullOrWhiteSpace(expectedSha1))

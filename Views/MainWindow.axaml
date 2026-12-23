@@ -15,7 +15,7 @@
 	<Window.Styles>
 		<Style Selector="Panel.bg-intro">
 			<Style.Animations>
-				<Animation Duration="0:0:0.25" FillMode="Both" Easing="CubicEaseOut">
+				<Animation Duration="0:0:0.20" FillMode="Both" Easing="CubicEaseOut">
 					<KeyFrame Cue="0%">
 						<Setter Property="Opacity" Value="0"/>
 					</KeyFrame>
@@ -31,10 +31,10 @@
 				<TranslateTransform Y="0"/>
 			</Setter>
 			<Style.Animations>
-				<Animation Delay="0:0:0.25" Duration="0:0:0.30" FillMode="Both" Easing="CubicEaseOut">
+				<Animation Delay="0:0:0.10" Duration="0:0:0.22" FillMode="Both" Easing="CubicEaseOut">
 					<KeyFrame Cue="0%">
 						<Setter Property="Opacity" Value="0"/>
-						<Setter Property="TranslateTransform.Y" Value="-8"/>
+						<Setter Property="TranslateTransform.Y" Value="-6"/>
 					</KeyFrame>
 					<KeyFrame Cue="100%">
 						<Setter Property="Opacity" Value="1"/>
@@ -42,6 +42,38 @@
 					</KeyFrame>
 				</Animation>
 			</Style.Animations>
+		</Style>
+
+		<Style Selector="Button.brand-btn">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Padding" Value="4"/>
+			<Setter Property="CornerRadius" Value="12"/>
+			<Setter Property="Opacity" Value="1.0"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Transitions">
+				<Transitions>
+					<DoubleTransition Property="Opacity" Duration="0:0:0.14"/>
+				</Transitions>
+			</Setter>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="{TemplateBinding Background}"
+					        CornerRadius="{TemplateBinding CornerRadius}"
+					        Padding="{TemplateBinding Padding}">
+						<ContentPresenter Content="{TemplateBinding Content}"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.brand-btn:pointerover">
+			<Setter Property="Opacity" Value="0.82"/>
+		</Style>
+		<Style Selector="Button.brand-btn:pressed">
+			<Setter Property="Opacity" Value="0.68"/>
+		</Style>
+		<Style Selector="Button.brand-btn:focus-visible">
+			<Setter Property="Background" Value="{DynamicResource AccentHeaderBgBrush}"/>
 		</Style>
 	</Window.Styles>
 
@@ -57,7 +89,6 @@
 
 			<Panel>
 				<Panel Classes="bg-intro" IsHitTestVisible="False">
-					<Rectangle Fill="{DynamicResource BgBaseBrush}"/>
 					<Rectangle Opacity="{DynamicResource WindowPatternOpacity}"
 					           RenderOptions.BitmapInterpolationMode="None"
 					           Fill="{DynamicResource WindowBgPatternBrush}"/>
@@ -69,20 +100,10 @@
 					<Grid Grid.Row="0" Classes="header-intro" ColumnDefinitions="*, Auto, *" Margin="28,16,28,10">
 						<Button Grid.Column="0"
 						        Command="{Binding OpenServerInfoModalCommand}"
-						        Background="Transparent"
-						        BorderThickness="0"
-						        Padding="0"
+						        Classes="brand-btn"
 						        VerticalAlignment="Center"
 						        HorizontalAlignment="Left"
-						        Cursor="Hand"
 						        ToolTip.Tip="Онлайн сервера">
-							<Button.Template>
-								<ControlTemplate>
-									<Border Background="Transparent">
-										<ContentPresenter Content="{TemplateBinding Content}"/>
-									</Border>
-								</ControlTemplate>
-							</Button.Template>
 							<StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
 								<Border Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="12" Width="42" Height="42" BorderBrush="{DynamicResource AccentHeaderBorderBrush}" BorderThickness="1" ClipToBounds="True">
 									<Image Source="/Assets/logo.png" Stretch="Uniform" Margin="4"/>
@@ -153,7 +174,7 @@
 							<TextBlock Text="Проверка сессии..." Foreground="{DynamicResource TextMutedBrush}" FontSize="13" HorizontalAlignment="Center"/>
 						</StackPanel>
 
-						<Border Classes="glass-card" Padding="28" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
+						<Border Classes="glass-card" Padding="28" Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
 							<Border.IsVisible>
 								<MultiBinding Converter="{x:Static BoolConverters.And}">
 									<Binding Path="!IsAuthenticated"/>
@@ -163,33 +184,94 @@
 							<StackPanel Spacing="14">
 								<TextBlock Text="ВХОД В АККАУНТ" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
 
-								<TextBox Text="{Binding LoginInput, Mode=TwoWay}" Watermark="Никнейм или Email..." Classes="modern-input"/>
+								<StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+									<Button Command="{Binding SetLoginModeCapeLandCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsCapeLandLoginMode}" Content="CapeLand"/>
+									<Button Command="{Binding SetLoginModeMicrosoftCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsMicrosoftLoginMode}" Content="Microsoft"/>
+									<Button Command="{Binding SetLoginModeElyByCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsElyByLoginMode}" Content="Ely.by"/>
+									<Button Command="{Binding SetLoginModeOfflineCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsOfflineLoginMode}" Content="Оффлайн"/>
+								</StackPanel>
 
-								<TextBox Text="{Binding PasswordInput, Mode=TwoWay}"
-								         PasswordChar="•"
-								         RevealPassword="{Binding IsPasswordVisible}"
-								         Watermark="Пароль..."
-								         Classes="modern-input">
-									<TextBox.InnerRightContent>
-										<Button Command="{Binding TogglePasswordVisibilityCommand}" Background="Transparent" BorderThickness="0" Padding="8,0,10,0" Cursor="Hand">
-											<Panel>
-												<PathIcon IsVisible="{Binding !IsPasswordVisible}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="18" Height="18" Foreground="{DynamicResource TextSubtleBrush}"/>
-												<PathIcon IsVisible="{Binding IsPasswordVisible}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="18" Height="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
-											</Panel>
-										</Button>
-									</TextBox.InnerRightContent>
-								</TextBox>
+								<StackPanel Spacing="12" IsVisible="{Binding IsCapeLandLoginMode}">
+									<TextBox Text="{Binding LoginInput, Mode=TwoWay}" Watermark="Никнейм или Email..." Classes="modern-input">
+										<TextBox.KeyBindings>
+											<KeyBinding Gesture="Enter" Command="{Binding LoginCommand}"/>
+										</TextBox.KeyBindings>
+									</TextBox>
+
+									<TextBox Text="{Binding PasswordInput, Mode=TwoWay}"
+									         PasswordChar="•"
+									         RevealPassword="{Binding IsPasswordVisible}"
+									         Watermark="Пароль..."
+									         Classes="modern-input">
+										<TextBox.KeyBindings>
+											<KeyBinding Gesture="Enter" Command="{Binding LoginCommand}"/>
+										</TextBox.KeyBindings>
+										<TextBox.InnerRightContent>
+											<Button Command="{Binding TogglePasswordVisibilityCommand}"
+											        Background="Transparent"
+											        BorderThickness="0"
+											        Padding="8,0,10,0"
+											        Cursor="Hand"
+											        ToolTip.Tip="Показать или скрыть пароль">
+												<Panel>
+													<PathIcon IsVisible="{Binding !IsPasswordVisible}" Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="18" Height="18" Foreground="{DynamicResource TextSubtleBrush}"/>
+													<PathIcon IsVisible="{Binding IsPasswordVisible}" Data="M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z" Width="18" Height="18" Foreground="{DynamicResource TextPrimaryBrush}"/>
+												</Panel>
+											</Button>
+										</TextBox.InnerRightContent>
+									</TextBox>
+
+									<Button Command="{Binding LoginCommand}" IsEnabled="{Binding !IsLoggingIn}" Classes="stepped-play-btn" Margin="0,4,0,0">
+										<TextBlock Text="Войти" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="{DynamicResource TextOnAccentBrush}"/>
+									</Button>
+
+									<Button Command="{Binding OpenWebsiteCommand}" Classes="pill-action-btn" HorizontalAlignment="Center" Padding="14,7">
+										<TextBlock Text="Регистрация на capeland.ru" FontSize="11.5"/>
+									</Button>
+								</StackPanel>
+
+								<StackPanel Spacing="12" IsVisible="{Binding IsMicrosoftLoginMode}">
+									<TextBlock Text="Вход с лицензией Minecraft Java Edition через код Microsoft." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap"/>
+
+									<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14" IsVisible="{Binding PendingMsaCode, Converter={x:Static ObjectConverters.IsNotNull}}">
+										<StackPanel Spacing="6" HorizontalAlignment="Center">
+											<TextBlock Text="Код подтверждения:" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" HorizontalAlignment="Center"/>
+											<SelectableTextBlock Text="{Binding PendingMsaCode.UserCode}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+											<SelectableTextBlock Text="{Binding PendingMsaCode.VerificationUri}" FontSize="11.5" Foreground="{DynamicResource TextSubtleBrush}" HorizontalAlignment="Center"/>
+											<ProgressBar IsIndeterminate="True" Height="3" Foreground="{DynamicResource ProgressFgBrush}" Background="{DynamicResource ProgressBgBrush}"/>
+										</StackPanel>
+									</Border>
+
+									<Button Command="{Binding StartMicrosoftLoginCommand}" IsEnabled="{Binding !IsMsaPolling}" Classes="stepped-play-btn">
+										<TextBlock Text="Код входа" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="{DynamicResource TextOnAccentBrush}"/>
+									</Button>
+
+									<Button Command="{Binding CancelMicrosoftLoginCommand}" IsVisible="{Binding IsMsaPolling}" Classes="pill-action-btn" HorizontalAlignment="Center" Padding="14,7">
+										<TextBlock Text="Отмена" FontSize="11.5"/>
+									</Button>
+								</StackPanel>
+								<StackPanel Spacing="12" IsVisible="{Binding IsElyByLoginMode}">
+									<TextBlock Text="Безопасный вход через профиль скинов Ely.by в браузере." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap"/>
+									<Button Command="{Binding LoginElyByCommand}" IsEnabled="{Binding !IsLoggingIn}" Classes="stepped-play-btn" Margin="0,4,0,0">
+										<TextBlock Text="Войти в Ely.by" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="{DynamicResource TextOnAccentBrush}"/>
+									</Button>
+								</StackPanel>
+								<StackPanel Spacing="12" IsVisible="{Binding IsOfflineLoginMode}">
+									<TextBlock Text="Локальный профиль без пароля для одиночной игры и своих сборок." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap"/>
+
+									<TextBox Text="{Binding OfflineNickInput, Mode=TwoWay}" Watermark="Никнейм (3–16 символов)..." Classes="modern-input">
+										<TextBox.KeyBindings>
+											<KeyBinding Gesture="Enter" Command="{Binding LoginOfflineCommand}"/>
+										</TextBox.KeyBindings>
+									</TextBox>
+
+									<Button Command="{Binding LoginOfflineCommand}" Classes="stepped-play-btn" Margin="0,4,0,0">
+										<TextBlock Text="Войти" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="{DynamicResource TextOnAccentBrush}"/>
+									</Button>
+								</StackPanel>
 
 								<TextBlock Text="{Binding AuthError}" Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
 								           IsVisible="{Binding AuthError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-
-								<Button Command="{Binding LoginCommand}" IsEnabled="{Binding !IsLoggingIn}" Classes="stepped-play-btn" Margin="0,4,0,0">
-									<TextBlock Text="Войти" FontFamily="{StaticResource MinecraftFont}" FontSize="20" Foreground="{DynamicResource TextOnAccentBrush}"/>
-								</Button>
-
-								<Button Command="{Binding OpenWebsiteCommand}" Classes="pill-action-btn" HorizontalAlignment="Center" Padding="14,7">
-									<TextBlock Text="Регистрация на capeland.ru" FontSize="11.5"/>
-								</Button>
 							</StackPanel>
 						</Border>
 
@@ -197,7 +279,7 @@
 						                            IsTransitionReversed="{Binding IsTransitionReversed}"
 						                            IsVisible="{Binding IsAuthenticated}">
 							<TransitioningContentControl.PageTransition>
-								<PageSlide Duration="0:0:0.22" Orientation="Horizontal" SlideOutEasing="CubicEaseOut" SlideInEasing="CubicEaseOut"/>
+								<PageSlide Duration="0:0:0.20" Orientation="Horizontal" SlideOutEasing="CubicEaseOut" SlideInEasing="CubicEaseOut"/>
 							</TransitioningContentControl.PageTransition>
 						</TransitioningContentControl>
 					</Panel>
@@ -219,11 +301,20 @@
 					</Button>
 				</StackPanel>
 
-				<Panel Classes="modal-overlay" Classes.open="{Binding IsModalOpen}" ZIndex="50">
+				<Panel Classes="modal-overlay"
+				       Classes.open="{Binding IsModalOpen}"
+				       KeyboardNavigation.TabNavigation="Cycle"
+				       ZIndex="50">
 					<Border Background="{DynamicResource OverlayBackdropBrush}" PointerPressed="OnModalBackdropPressed"/>
-					<ContentControl Content="{Binding ActiveModalViewModel}"
-					                HorizontalAlignment="Center"
-					                VerticalAlignment="Center"/>
+					<ScrollViewer HorizontalScrollBarVisibility="Auto"
+					              VerticalScrollBarVisibility="Auto"
+					              HorizontalAlignment="Center"
+					              VerticalAlignment="Center">
+						<ContentControl Content="{Binding ActiveModalViewModel}"
+						                Margin="16"
+						                HorizontalAlignment="Center"
+						                VerticalAlignment="Center"/>
+					</ScrollViewer>
 				</Panel>
 			</Panel>
 		</LayoutTransformControl>

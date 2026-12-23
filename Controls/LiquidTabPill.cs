@@ -233,6 +233,10 @@ public sealed class LiquidTabPill : Control
 
     private sealed class LiquidPillDrawOp : ICustomDrawOperation
     {
+        [ThreadStatic] private static float[]? t_originVec;
+        [ThreadStatic] private static float[]? t_sizeVec;
+        [ThreadStatic] private static SKColor[]? t_fallbackColors;
+
         private readonly float _x;
         private readonly float _y;
         private readonly float _w;
@@ -258,6 +262,14 @@ public sealed class LiquidTabPill : Control
         public bool HitTest(Point p) => false;
         public bool Equals(ICustomDrawOperation? other) => false;
         public void Dispose() { }
+
+        private static float[] FillVec2(ref float[]? slot, float x, float y)
+        {
+            slot ??= new float[2];
+            slot[0] = x;
+            slot[1] = y;
+            return slot;
+        }
 
         public void Render(ImmediateDrawingContext context)
         {
@@ -288,8 +300,8 @@ public sealed class LiquidTabPill : Control
                 try
                 {
                     var uniforms = new SKRuntimeEffectUniforms(effect);
-                    uniforms["u_origin"] = new[] { _x, _y };
-                    uniforms["u_size"] = new[] { _w, _h };
+                    uniforms["u_origin"] = FillVec2(ref t_originVec, _x, _y);
+                    uniforms["u_size"] = FillVec2(ref t_sizeVec, _w, _h);
                     uniforms["u_radius"] = r;
                     uniforms["u_stretch"] = _stretch;
                     uniforms["u_dark"] = _isDark ? 1f : 0f;
@@ -304,12 +316,14 @@ public sealed class LiquidTabPill : Control
                 }
             }
 
-            SKColor topColor = _isDark ? new SKColor(255, 255, 255, 76) : new SKColor(255, 255, 255, 252);
-            SKColor botColor = _isDark ? new SKColor(255, 255, 255, 34) : new SKColor(246, 248, 252, 240);
+            t_fallbackColors ??= new SKColor[2];
+            t_fallbackColors[0] = _isDark ? new SKColor(255, 255, 255, 76) : new SKColor(255, 255, 255, 252);
+            t_fallbackColors[1] = _isDark ? new SKColor(255, 255, 255, 34) : new SKColor(246, 248, 252, 240);
+
             using var grad = SKShader.CreateLinearGradient(
                 new SKPoint(_x, _y),
                 new SKPoint(_x, _y + _h),
-                new[] { topColor, botColor },
+                t_fallbackColors,
                 null,
                 SKShaderTileMode.Clamp);
             using var fallbackPaint = new SKPaint { Shader = grad, IsAntialias = true };

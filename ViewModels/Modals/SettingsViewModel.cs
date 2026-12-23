@@ -5,9 +5,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace CapeLandLauncher.ViewModels.Modals;
 
@@ -19,7 +21,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private bool _isInitializing = true;
 
     public int MaxSystemRamMb => _main.MaxSystemRamMb;
-    public bool CanModifyFiles => !_main.IsBusy;
+    public bool CanModifyFiles => !_main.IsBusy && !IsClearingCache;
 
     public string CurrentThemeId => _themeService.CurrentThemeId;
     public IReadOnlyList<ThemeInfo> AvailableThemes => _themeService.AvailableThemes;
@@ -29,7 +31,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private double _userZoomScale;
     [ObservableProperty] private ThemeInfo? _selectedTheme;
     [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private string _statusColor = "#A1A1AA";
+    [ObservableProperty] private bool _isStatusError;
+    [ObservableProperty] private bool _isStatusSuccess;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanModifyFiles))]
+    private bool _isClearingCache;
 
     public SettingsViewModel(MainViewModel main, IGamePathService gamePathService, IThemeService themeService)
     {
@@ -45,6 +52,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                             string.Equals(t.Id, themeService.CurrentThemeId, StringComparison.Ordinal))
                          ?? themeService.AvailableThemes.FirstOrDefault();
 
+        _main.PropertyChanged += OnMainPropertyChanged;
         themeService.ThemeChanged += OnThemeChanged;
         _isInitializing = false;
     }
@@ -74,6 +82,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
             _themeService.SetTheme(value.Id);
     }
 
+    private void OnMainPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsBusy))
+            OnPropertyChanged(nameof(CanModifyFiles));
+    }
+
     private void OnThemeChanged(object? sender, ThemeChangedEventArgs e)
         => OnPropertyChanged(nameof(CurrentThemeId));
 
@@ -84,26 +98,38 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private void OpenIconsFolder() => _gamePathService.OpenFolder(_main.InstanceService.IconsPath);
 
     [RelayCommand]
-    private void ClearCoreCache()
+    private async Task ClearCoreCacheAsync()
     {
-        if (_main.IsBusy) return;
+        if (!CanModifyFiles) return;
+
+        IsClearingCache = true;
+        IsStatusError = false;
+        IsStatusSuccess = false;
+        StatusMessage = "Очистка кэша ядра...";
 
         try
         {
             string shared = _main.InstanceService.SharedPath;
-            SafeDeleteDirectory(Path.Combine(shared, "versions"));
-            SafeDeleteDirectory(Path.Combine(shared, "libraries"));
-            SafeDeleteDirectory(Path.Combine(shared, "bin"));
-            SafeDeleteDirectory(Path.Combine(shared, "managed_mods"));
+            await Task.Run(() =>
+            {
+                SafeDeleteDirectory(Path.Combine(shared, "versions"));
+                SafeDeleteDirectory(Path.Combine(shared, "libraries"));
+                SafeDeleteDirectory(Path.Combine(shared, "bin"));
+                SafeDeleteDirectory(Path.Combine(shared, "managed_mods"));
+            });
 
             StatusMessage = "Кэш ядра и библиотек очищен (сборки и миры сохранены).";
-            StatusColor = "#E4E4E7";
+            IsStatusSuccess = true;
         }
         catch (Exception ex)
         {
             Log.Catch(ex, "SettingsViewModel:ClearCache");
             StatusMessage = "Закройте запущенный Minecraft перед очисткой.";
-            StatusColor = "#F87171";
+            IsStatusError = true;
+        }
+        finally
+        {
+            IsClearingCache = false;
         }
     }
 
@@ -123,6 +149,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     protected override void OnDisposing()
     {
+        _main.PropertyChanged -= OnMainPropertyChanged;
         _themeService.ThemeChanged -= OnThemeChanged;
         base.OnDisposing();
     }

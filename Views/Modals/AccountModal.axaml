@@ -5,81 +5,267 @@
              x:Class="CapeLandLauncher.Views.Modals.AccountModal"
              x:DataType="modals:AccountModalViewModel">
 
+	<UserControl.Styles>
+		<Style Selector="Border.acc-row">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="CornerRadius" Value="9"/>
+			<Setter Property="Padding" Value="8,6"/>
+		</Style>
+		<Style Selector="Border.acc-row.active">
+			<Setter Property="Background" Value="{DynamicResource BgCardBrush}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+		</Style>
+	</UserControl.Styles>
+
 	<Border Classes="modal-card"
 	        Background="{DynamicResource BgModalBrush}"
 	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
-	        Width="660"
-	        Height="430"
+	        Width="700"
+	        Height="460"
 	        Padding="24">
-		<Grid ColumnDefinitions="230, *">
-			<Border Grid.Column="0" Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="16" Padding="10" Margin="0,0,22,0">
-				<controls:Skin3DControl SkinBytes="{Binding PreviewSkinBytes}"
-				                        CapeBytes="{Binding PreviewCapeBytes}"
-				                        InspectTrigger="{Binding InspectTrigger}"
-				                        EnableRareAnimations="False"
-				                        IsRenderingActive="True"/>
-			</Border>
+		<Grid ColumnDefinitions="240, *">
 
-			<Grid Grid.Column="1" RowDefinitions="Auto, Auto, *, Auto, Auto">
+			<Grid Grid.Column="0" RowDefinitions="*, Auto" Margin="0,0,22,0">
+				<Border Grid.Row="0" Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="16" Padding="8" Margin="0,0,0,10">
+					<controls:Skin3DControl SkinBytes="{Binding PreviewSkinBytes}"
+					                        CapeBytes="{Binding PreviewCapeBytes}"
+					                        InspectTrigger="{Binding InspectTrigger}"
+					                        EnableRareAnimations="False"
+					                        IsRenderingActive="True"/>
+				</Border>
+
+				<Border Grid.Row="1" Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="10">
+					<StackPanel Spacing="6">
+						<Grid ColumnDefinitions="*, Auto">
+							<TextBlock Grid.Column="0" Text="Аккаунты" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+							<Button Grid.Column="1" Command="{Binding ToggleAddAccountModeCommand}" Classes="header-icon-btn" Width="26" Height="26" ToolTip.Tip="Добавить аккаунт">
+								<PathIcon Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" Width="12" Height="12" Foreground="{DynamicResource TextPrimaryBrush}"/>
+							</Button>
+						</Grid>
+
+						<ScrollViewer MaxHeight="104" VerticalScrollBarVisibility="Auto">
+							<ItemsControl ItemsSource="{Binding Accounts}">
+								<ItemsControl.ItemTemplate>
+									<DataTemplate x:DataType="modals:AccountListItemViewModel">
+										<Border Classes="acc-row" Classes.active="{Binding IsActive}" Margin="0,0,0,4">
+											<Grid ColumnDefinitions="*, Auto">
+												<Button Grid.Column="0"
+												        Command="{Binding SelectCommand}"
+												        Background="Transparent"
+												        BorderThickness="0"
+												        Padding="0"
+												        HorizontalAlignment="Stretch"
+												        HorizontalContentAlignment="Left"
+												        Cursor="Hand">
+													<Grid ColumnDefinitions="*, Auto">
+														<TextBlock Grid.Column="0" Text="{Binding Username}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
+														<Border Grid.Column="1" Background="{DynamicResource AccentHeaderBgBrush}" CornerRadius="5" Padding="5,1" VerticalAlignment="Center">
+															<TextBlock Text="{Binding TypeBadge}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontWeight="SemiBold"/>
+														</Border>
+													</Grid>
+												</Button>
+												<Button Grid.Column="1" Command="{Binding DeleteCommand}" Classes="mini-trash-btn" Margin="4,0,0,0" ToolTip.Tip="Удалить аккаунт">
+													<PathIcon Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}"/>
+												</Button>
+											</Grid>
+										</Border>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+					</StackPanel>
+				</Border>
+			</Grid>
+
+			<Grid Grid.Column="1" RowDefinitions="Auto, *, Auto, Auto" IsVisible="{Binding !IsAddAccountMode}">
 				<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,16">
 					<StackPanel Grid.Column="0" Spacing="3">
-						<TextBlock Text="{Binding Username}" FontFamily="{StaticResource MinecraftFont}" FontSize="28" Foreground="{DynamicResource TextPrimaryBrush}"/>
+						<TextBlock Text="{Binding Username}" FontFamily="{StaticResource MinecraftFont}" FontSize="26" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
 						<TextBlock Text="{Binding Rank}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
 					</StackPanel>
-					<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top">
+					<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" VerticalAlignment="Top" ToolTip.Tip="Закрыть">
 						<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 					</Button>
 				</Grid>
 
-				<Grid Grid.Row="1" ColumnDefinitions="*, *" Margin="0,0,0,14">
-					<Button Grid.Column="0" Click="OnPickSkinClicked" Classes="pill-action-btn" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-						<StackPanel Orientation="Horizontal" Spacing="8">
-							<PathIcon Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="16" Height="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
-							<TextBlock Text="Скин" FontSize="12.5" FontWeight="SemiBold"/>
-						</StackPanel>
-					</Button>
+				<Grid Grid.Row="1" RowDefinitions="Auto, *">
+					<Grid Grid.Row="0" ColumnDefinitions="*, *" Margin="0,0,0,14" IsVisible="{Binding CanPickSkin}">
+						<Button Grid.Column="0" Click="OnPickSkinClicked" Classes="pill-action-btn" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<PathIcon Data="M16,21H8A1,1 0 0,1 7,20V12.07L5.7,13.07C5.31,13.46 4.68,13.46 4.29,13.07L1.46,10.29C1.07,9.9 1.07,9.27 1.46,8.88L7.34,3H9C9,4.1 10.34,5 12,5C13.66,5 15,4.1 15,3H16.66L22.54,8.88C22.93,9.27 22.93,9.9 22.54,10.29L19.71,13.12C19.32,13.51 18.69,13.51 18.3,13.12L17,12.12V20A1,1 0 0,1 16,21Z" Width="16" Height="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
+								<TextBlock Text="Скин" FontSize="12.5" FontWeight="SemiBold"/>
+							</StackPanel>
+						</Button>
 
-					<Button Grid.Column="1" Click="OnPickCapeClicked" Classes="pill-action-btn" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-						<StackPanel Orientation="Horizontal" Spacing="8">
-							<PathIcon Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="15" Height="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
-							<TextBlock Text="Плащ" FontSize="12.5" FontWeight="SemiBold"/>
-						</StackPanel>
-					</Button>
-				</Grid>
-
-				<Grid Grid.Row="2" RowDefinitions="Auto, *">
-					<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,6">
-						<TextBlock Grid.Column="0" Text="О себе" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5"/>
-						<TextBlock Grid.Column="1" Text="{Binding BioInput.Length, StringFormat='{}{0}/250'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+						<Button Grid.Column="1" Click="OnPickCapeClicked" IsVisible="{Binding CanPickCape}" Classes="pill-action-btn" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<PathIcon Data="M6,2H18L20,6V22L12,18L4,22V6L6,2Z" Width="15" Height="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
+								<TextBlock Text="Плащ" FontSize="12.5" FontWeight="SemiBold"/>
+							</StackPanel>
+						</Button>
 					</Grid>
-					<TextBox Grid.Row="1"
-					         Text="{Binding BioInput, Mode=TwoWay}"
-					         AcceptsReturn="True"
-					         TextWrapping="Wrap"
-					         MaxLength="250"
-					         Watermark="Расскажите немного о себе..."
-					         Classes="modern-input"
-					         VerticalContentAlignment="Top"/>
-				</Grid>
 
-				<TextBlock Grid.Row="3"
+					<Panel Grid.Row="1">
+						<Grid RowDefinitions="Auto, *" IsVisible="{Binding CanEditBio}">
+							<Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,6">
+								<TextBlock Grid.Column="0" Text="О себе" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5"/>
+								<TextBlock Grid.Column="1" Text="{Binding BioLength, StringFormat='{}{0}/250'}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10.5"/>
+							</Grid>
+							<TextBox Grid.Row="1"
+							         Text="{Binding BioInput, Mode=TwoWay}"
+							         AcceptsReturn="True"
+							         TextWrapping="Wrap"
+							         MaxLength="250"
+							         Watermark="Расскажите немного о себе..."
+							         Classes="modern-input"
+							         VerticalContentAlignment="Top"/>
+						</Grid>
+
+						<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16" VerticalAlignment="Top" IsVisible="{Binding IsMicrosoftAccount}">
+							<TextBlock Text="Лицензионный аккаунт Microsoft. Доступен вход на лицензионные серверы; скин и плащ синхронизируются с вашим профилем Minecraft."
+							           Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" LineHeight="19" TextWrapping="Wrap"/>
+						</Border>
+
+						<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16" VerticalAlignment="Top" IsVisible="{Binding IsOfflineAccount}">
+							<TextBlock Text="Оффлайн-профиль для локальной игры и сторонних сборок. Официальный сервер CapeLand и загрузка скинов на сайт доступны только под аккаунтом CapeLand."
+							           Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" LineHeight="19" TextWrapping="Wrap"/>
+						</Border>
+
+						<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16" VerticalAlignment="Top" IsVisible="{Binding IsElyByAccount}">
+							<StackPanel Spacing="12">
+								<StackPanel Spacing="4">
+									<TextBlock Text="Профиль Ely.by" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="SemiBold"/>
+									<TextBlock Text="Скин и плащ этого аккаунта синхронизируются с вашей страницей на ely.by."
+									           Foreground="{DynamicResource TextMutedBrush}" FontSize="12" LineHeight="18" TextWrapping="Wrap"/>
+								</StackPanel>
+
+								<Button Command="{Binding OpenElyByProfileCommand}" Classes="pill-action-btn" HorizontalAlignment="Left" Padding="14,9">
+									<StackPanel Orientation="Horizontal" Spacing="8">
+										<PathIcon Data="M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z"
+										          Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+										<TextBlock Text="Открыть профиль на ely.by" FontSize="12" FontWeight="SemiBold"/>
+									</StackPanel>
+								</Button>
+							</StackPanel>
+						</Border>
+					</Panel>
+				</Grid>
+				<TextBlock Grid.Row="2"
 				           Text="{Binding StatusText}"
-				           Foreground="{Binding StatusColor}"
+				           Classes="status-text"
+				           Classes.error="{Binding IsStatusError}"
+				           Classes.success="{Binding IsStatusSuccess}"
 				           FontSize="11.5"
 				           Margin="0,8,0,0"
 				           IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-				<Grid Grid.Row="4" ColumnDefinitions="Auto, *, Auto" Margin="0,12,0,0">
-					<Button Grid.Column="0" Command="{Binding LogoutCommand}" Classes="pill-action-btn" Width="40" Height="40" Padding="0" ToolTip.Tip="Выйти из аккаунта">
+				<Grid Grid.Row="3" ColumnDefinitions="Auto, *, Auto" Margin="0,12,0,0">
+					<Button Grid.Column="0" Command="{Binding LogoutCommand}" Classes="pill-action-btn" Width="40" Height="40" Padding="0" ToolTip.Tip="Выйти из активного аккаунта">
 						<PathIcon Data="M16,17V14H9V10H16V7L21,12L16,17M14,2A2,2 0 0,1 16,4V6H14V4H5V20H14V18H16V20A2,2 0 0,1 14,22H5A2,2 0 0,1 3,20V4A2,2 0 0,1 5,2H14Z" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
 					</Button>
 
-					<Button Grid.Column="2" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" Classes="icon-save-btn" ToolTip.Tip="Сохранить">
+					<Button Grid.Column="2" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" IsVisible="{Binding CanSave}" Classes="icon-save-btn" ToolTip.Tip="Сохранить">
 						<PathIcon Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z" Width="18" Height="18" Foreground="{DynamicResource TextOnAccentBrush}"/>
 					</Button>
 				</Grid>
+			</Grid>
+
+			<Grid Grid.Column="1" RowDefinitions="Auto, Auto, *, Auto" IsVisible="{Binding IsAddAccountMode}">
+				<Grid Grid.Row="0" ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,14">
+					<TextBlock Grid.Column="0" Text="ДОБАВИТЬ АККАУНТ" FontFamily="{StaticResource MinecraftFont}" FontSize="18" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+					<Button Grid.Column="1" Command="{Binding ToggleAddAccountModeCommand}" Classes="pill-action-btn" Padding="12,7" Margin="0,0,8,0">
+						<TextBlock Text="Назад" FontSize="12"/>
+					</Button>
+					<Button Grid.Column="2" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" ToolTip.Tip="Закрыть">
+						<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+					</Button>
+				</Grid>
+
+				<StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,16">
+					<Button Command="{Binding SetAddCapeLandCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsAddCapeLand}" Content="CapeLand"/>
+					<Button Command="{Binding SetAddMicrosoftCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsAddMicrosoft}" Content="Microsoft"/>
+					<Button Command="{Binding SetAddElyByCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsAddElyBy}" Content="Ely.by"/>
+					<Button Command="{Binding SetAddOfflineCommand}" Classes="nav-tab-btn" Classes.active="{Binding IsAddOffline}" Content="Оффлайн"/>
+				</StackPanel>
+
+				<Panel Grid.Row="2">
+					<StackPanel Spacing="12" IsVisible="{Binding IsAddCapeLand}">
+						<TextBox Text="{Binding AddLoginInput, Mode=TwoWay}" Watermark="Никнейм или Email..." Classes="modern-input">
+							<TextBox.KeyBindings>
+								<KeyBinding Gesture="Enter" Command="{Binding AddCapeLandCommand}"/>
+							</TextBox.KeyBindings>
+						</TextBox>
+						<TextBox Text="{Binding AddPasswordInput, Mode=TwoWay}" PasswordChar="•" RevealPassword="{Binding IsAddPasswordVisible}" Watermark="Пароль..." Classes="modern-input">
+							<TextBox.KeyBindings>
+								<KeyBinding Gesture="Enter" Command="{Binding AddCapeLandCommand}"/>
+							</TextBox.KeyBindings>
+							<TextBox.InnerRightContent>
+								<Button Command="{Binding ToggleAddPasswordVisibilityCommand}" Background="Transparent" BorderThickness="0" Padding="8,0,10,0" Cursor="Hand">
+									<PathIcon Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" Width="18" Height="18" Foreground="{DynamicResource TextSubtleBrush}"/>
+								</Button>
+							</TextBox.InnerRightContent>
+						</TextBox>
+						<Button Command="{Binding AddCapeLandCommand}" IsEnabled="{Binding !IsAddingAccount}" Classes="pill-action-btn" Background="{DynamicResource BtnIconSaveBgBrush}" BorderBrush="{DynamicResource BtnIconSaveBgBrush}" HorizontalAlignment="Left" Padding="20,10">
+							<TextBlock Text="Войти в CapeLand" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
+						</Button>
+					</StackPanel>
+
+					<StackPanel Spacing="12" IsVisible="{Binding IsAddMicrosoft}">
+						<TextBlock Text="Авторизация через браузер с помощью одноразового кода Microsoft Device Code." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
+
+						<Border Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="14" IsVisible="{Binding PendingMsaCode, Converter={x:Static ObjectConverters.IsNotNull}}">
+							<StackPanel Spacing="8">
+								<TextBlock Text="Введите этот код на открывшейся странице:" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"/>
+								<SelectableTextBlock Text="{Binding PendingMsaCode.UserCode}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+								<SelectableTextBlock Text="{Binding PendingMsaCode.VerificationUri}" FontSize="11.5" Foreground="{DynamicResource TextSubtleBrush}"/>
+								<ProgressBar IsIndeterminate="True" Height="3" Foreground="{DynamicResource ProgressFgBrush}" Background="{DynamicResource ProgressBgBrush}"/>
+							</StackPanel>
+						</Border>
+
+						<StackPanel Orientation="Horizontal" Spacing="8">
+							<Button Command="{Binding StartAddMicrosoftCommand}" IsEnabled="{Binding !IsAddingAccount}" Classes="pill-action-btn" Background="{DynamicResource BtnIconSaveBgBrush}" BorderBrush="{DynamicResource BtnIconSaveBgBrush}" Padding="18,10">
+								<TextBlock Text="Войти через Microsoft" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
+							</Button>
+							<Button Command="{Binding CancelAddMicrosoftCommand}" IsVisible="{Binding IsAddingAccount}" Classes="pill-action-btn" Padding="14,10">
+								<TextBlock Text="Отмена" FontSize="12.5"/>
+							</Button>
+						</StackPanel>
+					</StackPanel>
+					<StackPanel Spacing="12" IsVisible="{Binding IsAddElyBy}">
+						<TextBlock Text="Авторизация через аккаунт скинов Ely.by в браузере." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
+						<Button Command="{Binding AddElyByCommand}" IsEnabled="{Binding !IsAddingAccount}" Classes="pill-action-btn" Background="{DynamicResource BtnIconSaveBgBrush}" BorderBrush="{DynamicResource BtnIconSaveBgBrush}" HorizontalAlignment="Left" Padding="20,10">
+							<TextBlock Text="Войти через Ely.by" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
+						</Button>
+					</StackPanel>
+					<Border Grid.Row="1" Background="{DynamicResource BgCardBrush}" CornerRadius="14" Padding="16" VerticalAlignment="Top" IsVisible="{Binding IsElyByAccount}">
+						<TextBlock Text="Аккаунт системы скинов Ely.by. Скин и плащ берутся из вашего профиля на ely.by."
+						           Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" LineHeight="19" TextWrapping="Wrap"/>
+					</Border>
+					<StackPanel Spacing="12" IsVisible="{Binding IsAddOffline}">
+						<TextBlock Text="Локальный профиль без привязки к серверу. Подходит для одиночной игры и своих сборок." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
+						<TextBox Text="{Binding AddOfflineNickInput, Mode=TwoWay}" Watermark="Никнейм (3–16 символов)..." Classes="modern-input">
+							<TextBox.KeyBindings>
+								<KeyBinding Gesture="Enter" Command="{Binding AddOfflineCommand}"/>
+							</TextBox.KeyBindings>
+						</TextBox>
+						<Button Command="{Binding AddOfflineCommand}" Classes="pill-action-btn" Background="{DynamicResource BtnIconSaveBgBrush}" BorderBrush="{DynamicResource BtnIconSaveBgBrush}" HorizontalAlignment="Left" Padding="20,10">
+							<TextBlock Text="Добавить оффлайн-профиль" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextOnAccentBrush}"/>
+						</Button>
+					</StackPanel>
+				</Panel>
+
+				<TextBlock Grid.Row="3"
+				           Text="{Binding StatusText}"
+				           Classes="status-text"
+				           Classes.error="{Binding IsStatusError}"
+				           Classes.success="{Binding IsStatusSuccess}"
+				           FontSize="11.5"
+				           Margin="0,10,0,0"
+				           IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 			</Grid>
 		</Grid>
 	</Border>

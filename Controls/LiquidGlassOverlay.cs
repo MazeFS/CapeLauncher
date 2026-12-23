@@ -243,6 +243,10 @@ public sealed class LiquidGlassOverlay : Control
 
     private sealed class LiquidGlassDrawOp : ICustomDrawOperation
     {
+        [ThreadStatic] private static float[]? t_sizeVec;
+        [ThreadStatic] private static float[]? t_mouseVec;
+        [ThreadStatic] private static SKColor[]? t_gradColors;
+
         private readonly float _mouseX;
         private readonly float _mouseY;
         private readonly float _hover;
@@ -265,6 +269,14 @@ public sealed class LiquidGlassOverlay : Control
         public bool Equals(ICustomDrawOperation? other) => false;
         public void Dispose() { }
 
+        private static float[] FillVec2(ref float[]? slot, float x, float y)
+        {
+            slot ??= new float[2];
+            slot[0] = x;
+            slot[1] = y;
+            return slot;
+        }
+
         public void Render(ImmediateDrawingContext context)
         {
             var feature = context.TryGetFeature<ISkiaSharpApiLeaseFeature>();
@@ -284,8 +296,8 @@ public sealed class LiquidGlassOverlay : Control
                 try
                 {
                     var uniforms = new SKRuntimeEffectUniforms(effect);
-                    uniforms["u_size"] = new[] { w, h };
-                    uniforms["u_mouse"] = new[] { _mouseX, _mouseY };
+                    uniforms["u_size"] = FillVec2(ref t_sizeVec, w, h);
+                    uniforms["u_mouse"] = FillVec2(ref t_mouseVec, _mouseX, _mouseY);
                     uniforms["u_hover"] = _hover;
                     uniforms["u_radius"] = r;
                     uniforms["u_dark"] = _isDark ? 1f : 0f;
@@ -300,10 +312,14 @@ public sealed class LiquidGlassOverlay : Control
                 }
             }
 
+            t_gradColors ??= new SKColor[2];
+            t_gradColors[0] = new SKColor(255, 255, 255, (byte)(_isDark ? 34 : 72));
+            t_gradColors[1] = SKColors.Transparent;
+
             using var meniscusGrad = SKShader.CreateLinearGradient(
                 new SKPoint(0, 0),
                 new SKPoint(0, h * 0.55f),
-                new[] { new SKColor(255, 255, 255, (byte)(_isDark ? 34 : 72)), SKColors.Transparent },
+                t_gradColors,
                 null,
                 SKShaderTileMode.Clamp);
             using var meniscusPaint = new SKPaint { Shader = meniscusGrad, IsAntialias = true };
@@ -313,10 +329,13 @@ public sealed class LiquidGlassOverlay : Control
             {
                 float glowRadius = Math.Max(w, h) * 0.65f;
                 byte alpha = (byte)Math.Round((_isDark ? 48 : 80) * _hover);
+                t_gradColors[0] = new SKColor(255, 255, 255, alpha);
+                t_gradColors[1] = SKColors.Transparent;
+
                 using var radial = SKShader.CreateRadialGradient(
                     new SKPoint(_mouseX, _mouseY),
                     glowRadius,
-                    new[] { new SKColor(255, 255, 255, alpha), SKColors.Transparent },
+                    t_gradColors,
                     null,
                     SKShaderTileMode.Clamp);
                 using var fallbackPaint = new SKPaint { Shader = radial, IsAntialias = true };

@@ -1,6 +1,8 @@
 #nullable enable
 using CapeLandLauncher.Models;
 using System;
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -15,6 +17,8 @@ namespace CapeLandLauncher.Services;
 
 public sealed class ModpackService : IModpackService
 {
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+
     private readonly IInstanceService _instanceService;
     private readonly IModrinthService _modrinthService;
     private readonly IModManagerService _modManager;
@@ -46,7 +50,7 @@ public sealed class ModpackService : IModpackService
             loaderType: meta.LoaderType,
             loaderVersion: meta.LoaderVersion,
             group: string.IsNullOrWhiteSpace(group) ? "Мои сборки" : group.Trim(),
-            enableCapeLandSkins: false,
+            enableCapeLandSkins: meta.LoaderType != ModLoaderType.Vanilla,
             iconKey: meta.LoaderType.ToString().ToLowerInvariant());
 
         try
@@ -118,20 +122,28 @@ public sealed class ModpackService : IModpackService
 
         progress?.Report((10, "Сканирование модов..."));
 
-        var localJars = new List<(string FilePath, string FileName, string Sha1, long Size)>();
+        var hashedJars = new ConcurrentBag<(string FilePath, string FileName, string Sha1, string Sha512, long Size)>();
         if (Directory.Exists(modsDir))
         {
-            foreach (string jar in Directory.GetFiles(modsDir, "*.jar", SearchOption.TopDirectoryOnly))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string fileName = Path.GetFileName(jar);
-                if (IsCapeLandManagedFile(fileName)) continue;
+            var jarPaths = Directory.EnumerateFiles(modsDir, "*.jar", SearchOption.TopDirectoryOnly)
+                .Where(jar => !IsCapeLandManagedFile(Path.GetFileName(jar)));
 
-                string sha1 = await Task.Run(() => ComputeSha1Hex(jar), cancellationToken);
-                long size = new FileInfo(jar).Length;
-                localJars.Add((jar, fileName, sha1, size));
-            }
+            await Parallel.ForEachAsync(
+                jarPaths,
+                new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8),
+                    CancellationToken = cancellationToken
+                },
+                async (jar, ct) =>
+                {
+                    string fileName = Path.GetFileName(jar);
+                    var (sha1, sha512, size) = await ComputeHashesAsync(jar, ct);
+                    hashedJars.Add((jar, fileName, sha1, sha512, size));
+                });
         }
+
+        var localJars = hashedJars.OrderBy(j => j.FileName, StringComparer.OrdinalIgnoreCase).ToList();
 
         progress?.Report((35, "Поиск модов на Modrinth..."));
         var hashes = localJars.Select(j => j.Sha1).ToList();
@@ -147,7 +159,7 @@ public sealed class ModpackService : IModpackService
                 mrpackFiles.Add(new
                 {
                     path = $"mods/{jar.FileName}",
-                    hashes = new { sha1 = jar.Sha1.ToLowerInvariant() },
+                    hashes = new { sha1 = jar.Sha1, sha512 = jar.Sha512 },
                     env = new { client = "required", server = "required" },
                     downloads = new[] { info.DownloadUrl },
                     fileSize = jar.Size
@@ -189,7 +201,7 @@ public sealed class ModpackService : IModpackService
             files = mrpackFiles
         };
 
-        string indexJson = JsonSerializer.Serialize(indexObj, new JsonSerializerOptions { WriteIndented = true });
+        string indexJson = JsonSerializer.Serialize(indexObj, IndentedJsonOptions);
 
         progress?.Report((65, "Упаковка архива .mrpack..."));
         string? outDir = Path.GetDirectoryName(outputMrpackPath);
@@ -211,7 +223,7 @@ public sealed class ModpackService : IModpackService
                 foreach (var jar in nonModrinthJars)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    archive.CreateEntryFromFile(jar.FilePath, $"overrides/mods/{jar.FileName}", CompressionLevel.Optimal);
+                    archive.CreateEntryFromFile(jar.FilePath, $"overrides/mods/{jar.FileName}", CompressionLevel.NoCompression);
                 }
 
                 AddDirectoryToOverrides(archive, Path.Combine(instanceDir, "config"), "overrides/config", cancellationToken);
@@ -248,18 +260,62 @@ public sealed class ModpackService : IModpackService
         foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
         {
             ct.ThrowIfCancellationRequested();
+            string fileName = Path.GetFileName(file);
+            if (IsJunkFile(fileName)) continue;
+
             string rel = Path.GetRelativePath(sourceDir, file).Replace('\\', '/');
-            archive.CreateEntryFromFile(file, $"{archivePrefix}/{rel}", CompressionLevel.Optimal);
+            CompressionLevel level = IsPrecompressedExtension(Path.GetExtension(fileName))
+                ? CompressionLevel.NoCompression
+                : CompressionLevel.Optimal;
+            archive.CreateEntryFromFile(file, $"{archivePrefix}/{rel}", level);
         }
     }
+
+    private static bool IsJunkFile(string fileName) =>
+        string.Equals(fileName, ".DS_Store", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(fileName, "Thumbs.db", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(fileName, "desktop.ini", StringComparison.OrdinalIgnoreCase) ||
+        fileName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPrecompressedExtension(string ext) =>
+        ext.Equals(".jar", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".zip", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".webp", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".ogg", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCapeLandManagedFile(string fileName) =>
         fileName.StartsWith("capeland-skins-", StringComparison.OrdinalIgnoreCase) ||
         fileName.StartsWith("capeguard", StringComparison.OrdinalIgnoreCase);
 
-    private static string ComputeSha1Hex(string filePath)
+    private static async Task<(string Sha1, string Sha512, long Size)> ComputeHashesAsync(string filePath, CancellationToken ct)
     {
-        using var fs = File.OpenRead(filePath);
-        return Convert.ToHexString(SHA1.HashData(fs)).ToLowerInvariant();
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(65536);
+        try
+        {
+            using var sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+            using var sha512 = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+            await using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+
+            long total = 0;
+            int read;
+            while ((read = await fs.ReadAsync(buffer.AsMemory(0, buffer.Length), ct)) > 0)
+            {
+                sha1.AppendData(buffer, 0, read);
+                sha512.AppendData(buffer, 0, read);
+                total += read;
+            }
+
+            return (
+                Convert.ToHexString(sha1.GetHashAndReset()).ToLowerInvariant(),
+                Convert.ToHexString(sha512.GetHashAndReset()).ToLowerInvariant(),
+                total);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 }

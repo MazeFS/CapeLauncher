@@ -24,7 +24,10 @@ public sealed record LaunchRequest(
     string? AutoConnectServer = null,
     int? AllocatedRamMb = null,
     int RequiredJavaMajor = 25,
-    string? ExtraJvmArgs = null
+    string? ExtraJvmArgs = null,
+    string? Uuid = null,
+    string? AccessToken = null,
+    string UserType = "legacy"
 );
 
 public sealed class MinecraftLauncherService : IMinecraftLauncherService
@@ -128,7 +131,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         string librariesArgPath = useAbsolutePaths ? librariesPath.Replace('\\', '/') : ToRelativeUnixPath(gameDir, librariesPath);
         string assetsRelPath = ToRelativeUnixPath(gameDir, assetsPath);
         string assetIndexId = ResolveAssetIndex(versionsPath, assetsPath, request.VersionId, request.VanillaVersionId);
-        string offlineUuid = CreateOfflineUuid(request.Username);
+        string effectiveUuid = !string.IsNullOrWhiteSpace(request.Uuid) ? request.Uuid : CreateOfflineUuid(request.Username);
+        string effectiveAccessToken = !string.IsNullOrWhiteSpace(request.AccessToken) ? request.AccessToken : "0";
+        string effectiveUserType = !string.IsNullOrWhiteSpace(request.UserType) ? request.UserType : "legacy";
         string virtualAssetsPath = Path.Combine(assetsPath, "virtual", assetIndexId);
         string legacyAssetsRelPath = Directory.Exists(virtualAssetsPath)
             ? ToRelativeUnixPath(gameDir, virtualAssetsPath)
@@ -147,7 +152,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             assetsRelPath,
             legacyAssetsRelPath,
             assetIndexId,
-            offlineUuid);
+            effectiveUuid,
+            effectiveAccessToken,
+            effectiveUserType);
 
         var rawJvmArgs = new List<string>
         {
@@ -223,9 +230,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 "--gameDir", ".",
                 "--assetsDir", assetsRelPath,
                 "--assetIndex", assetIndexId,
-                "--uuid", offlineUuid,
-                "--accessToken", "0",
-                "--userType", "legacy"
+                "--uuid", effectiveUuid,
+                "--accessToken", effectiveAccessToken,
+                "--userType", effectiveUserType
             });
         }
 
@@ -363,7 +370,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         string assetsRelPath,
         string legacyAssetsRelPath,
         string assetIndexId,
-        string offlineUuid)
+        string uuid,
+        string accessToken,
+        string userType)
     {
         var jvmArgs = new List<string>();
         var gameArgs = new List<string>();
@@ -417,7 +426,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                                 assetsRelPath,
                                 legacyAssetsRelPath,
                                 assetIndexId,
-                                offlineUuid));
+                                uuid,
+                                accessToken,
+                                userType));
                         }
                     }
                 }
@@ -438,7 +449,9 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         string assetsRelPath,
         string legacyAssetsRelPath,
         string assetIndexId,
-        string offlineUuid)
+        string uuid,
+        string accessToken,
+        string userType)
     {
         return raw
             .Replace("${auth_player_name}", username, StringComparison.Ordinal)
@@ -447,10 +460,10 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             .Replace("${assets_root}", assetsRelPath, StringComparison.Ordinal)
             .Replace("${game_assets}", legacyAssetsRelPath, StringComparison.Ordinal)
             .Replace("${assets_index_name}", assetIndexId, StringComparison.Ordinal)
-            .Replace("${auth_uuid}", offlineUuid, StringComparison.Ordinal)
-            .Replace("${auth_access_token}", "0", StringComparison.Ordinal)
-            .Replace("${auth_session}", "0", StringComparison.Ordinal)
-            .Replace("${user_type}", "legacy", StringComparison.Ordinal)
+            .Replace("${auth_uuid}", uuid, StringComparison.Ordinal)
+            .Replace("${auth_access_token}", accessToken, StringComparison.Ordinal)
+            .Replace("${auth_session}", accessToken, StringComparison.Ordinal)
+            .Replace("${user_type}", userType, StringComparison.Ordinal)
             .Replace("${user_properties}", "{}", StringComparison.Ordinal)
             .Replace("${version_type}", "release", StringComparison.Ordinal);
     }
@@ -696,12 +709,11 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             string jsonPath = Path.Combine(versionsPath, currentId, $"{currentId}.json");
             if (!File.Exists(jsonPath)) break;
 
-            string content = File.ReadAllText(jsonPath, Encoding.UTF8);
-            chain.Add(content);
-
             try
             {
+                string content = File.ReadAllText(jsonPath, Encoding.UTF8);
                 using var doc = JsonDocument.Parse(content);
+                chain.Add(content);
                 currentId = doc.RootElement.TryGetProperty("inheritsFrom", out var inh) && inh.ValueKind == JsonValueKind.String
                     ? inh.GetString()
                     : null;
@@ -718,7 +730,16 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             string vanillaPath = Path.Combine(versionsPath, vanillaVersionId, $"{vanillaVersionId}.json");
             if (File.Exists(vanillaPath))
             {
-                chain.Add(File.ReadAllText(vanillaPath, Encoding.UTF8));
+                try
+                {
+                    string content = File.ReadAllText(vanillaPath, Encoding.UTF8);
+                    using var _ = JsonDocument.Parse(content);
+                    chain.Add(content);
+                }
+                catch (Exception ex)
+                {
+                    Log.Catch(ex, "LoadVersionJsonChain:VanillaFallback");
+                }
             }
         }
 
@@ -1006,6 +1027,10 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         {
             if (!File.Exists(path)) return string.Empty;
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (fs.Length == 0) return string.Empty;
+            const long maxTailBytes = 64 * 1024;
+            if (fs.Length > maxTailBytes)
+                fs.Seek(fs.Length - maxTailBytes, SeekOrigin.Begin);
             using var reader = new StreamReader(fs, Encoding.UTF8);
             return reader.ReadToEnd();
         }
@@ -1319,6 +1344,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
     private static void ExtractNativesFromJars(List<string> jarFiles, string nativesDestDir)
     {
         Directory.CreateDirectory(nativesDestDir);
+        bool extractedAny = false;
 
         foreach (string jar in jarFiles)
         {
@@ -1344,10 +1370,12 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                     if (!isNativeBinary) continue;
 
                     string outPath = Path.Combine(nativesDestDir, entryName);
-                    if (File.Exists(outPath) && new FileInfo(outPath).Length == entry.Length) continue;
+                    var outFi = new FileInfo(outPath);
+                    if (outFi.Exists && outFi.Length == entry.Length) continue;
 
                     entry.ExtractToFile(outPath, overwrite: true);
                     ModManagerService.EnsureUnixExecutable(outPath);
+                    extractedAny = true;
                 }
             }
             catch (Exception ex)
@@ -1356,7 +1384,8 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             }
         }
 
-        ModManagerService.RemoveMacQuarantine(nativesDestDir);
+        if (extractedAny)
+            ModManagerService.RemoveMacQuarantine(nativesDestDir);
     }
 
     private static List<string> SplitCommandLineArgs(string argsText)
@@ -1715,7 +1744,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         {
             if (!Directory.Exists(baseDir)) continue;
 
-            var candidates = Directory.GetFiles(baseDir, exeName, SearchOption.AllDirectories)
+            var candidates = Directory.EnumerateFiles(baseDir, exeName, SearchOption.AllDirectories)
                 .Select(p => (Path: p, Major: GetJavaMajorFromReleaseFile(p)))
                 .OrderByDescending(x => x.Major == requiredJavaMajor)
                 .ThenBy(x => x.Major >= requiredJavaMajor ? x.Major - requiredJavaMajor : 1000 - x.Major)
@@ -1723,8 +1752,10 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
             if (candidates.Count > 0)
             {
-                _modManager.EnsureRuntimeUnixPermissions(baseDir);
-                return candidates[0].Path;
+                string chosen = candidates[0].Path;
+                string? jreHome = Directory.GetParent(Path.GetDirectoryName(chosen) ?? string.Empty)?.FullName;
+                _modManager.EnsureRuntimeUnixPermissions(jreHome ?? baseDir);
+                return chosen;
             }
         }
 

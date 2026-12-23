@@ -10,8 +10,8 @@
 	        BorderBrush="{DynamicResource BorderDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="22"
-	        Width="700"
-	        Height="560"
+	        Width="680"
+	        Height="520"
 	        Padding="24">
 		<Grid RowDefinitions="Auto, Auto, Auto, *">
 
@@ -23,14 +23,14 @@
 				           FontSize="20"
 				           TextTrimming="CharacterEllipsis"
 				           VerticalAlignment="Center"/>
-				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34">
+				<Button Grid.Column="1" Command="{Binding CloseCommand}" Classes="header-icon-btn" Width="34" Height="34" ToolTip.Tip="Закрыть">
 					<PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" Width="13" Height="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
 				</Button>
 			</Grid>
 
 			<Border Grid.Row="1"
 			        CornerRadius="14"
-			        Height="155"
+			        Height="150"
 			        ClipToBounds="True"
 			        Margin="0,0,0,14"
 			        IsVisible="{Binding HasBanner}">
@@ -47,7 +47,6 @@
 
 			<Border Grid.Row="3" Background="{DynamicResource BgCardBrush}" CornerRadius="16" Padding="18">
 				<md:MarkdownScrollViewer Markdown="{Binding MarkdownContent}"
-				                         TextElement.FontFamily="Inter, Noto Sans, sans-serif"
 				                         TextElement.FontSize="13"/>
 			</Border>
 		</Grid>
