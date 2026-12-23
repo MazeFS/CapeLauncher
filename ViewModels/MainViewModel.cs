@@ -78,6 +78,7 @@ public sealed partial class MainViewModel : ViewModelBase
     public IModrinthService ModrinthService { get; }
     public IMinecraftLauncherService LauncherService { get; }
     public IModManagerService ModManagerService { get; }
+    private readonly IDiscordRpcService _discordRpc;
 
     public LauncherAccount? CurrentProfile { get; private set; }
     private CancellationTokenSource? _msaLoginCts;
@@ -224,12 +225,13 @@ public sealed partial class MainViewModel : ViewModelBase
         IModpackService modpackService,
         IMinecraftLauncherService launcherService,
         IModManagerService modManagerService,
+        IDiscordRpcService discordRpcService,
         IServiceProvider serviceProvider)
     {
         ModpackService = modpackService;
+        _discordRpc = discordRpcService;
         _serviceProvider = serviceProvider;
         _httpClient = HttpClientPool.Shared;
-
         GamePath = gamePathService.GetGameFolderPath();
         _settingsFilePath = Path.Combine(GamePath, "launcher_settings.json");
         _versionsFilePath = Path.Combine(GamePath, "installed_versions.json");
@@ -263,7 +265,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public async Task InitializeAsync()
     {
         CurrentPageViewModel = HomePage;
-
+        _discordRpc.Start();
+        UpdateMenuDiscordPresence();
         HomePage.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(HomeViewModel.IsTutorialOpen))
@@ -316,6 +319,17 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
+    private void UpdateMenuDiscordPresence()
+    {
+        string subtitle = CurrentTab switch
+        {
+            NavigationTab.Profiles => "Просматривает профили",
+            NavigationTab.Wardrobe => "В 3D-гардеробе",
+            _ => ActiveInstance != null ? $"Выбрана: {ActiveInstance.Name}" : "Выбирает сборку"
+        };
+        _discordRpc.SetMenu(subtitle);
+    }
+
     partial void OnCurrentTabChanged(NavigationTab value)
     {
         OnPropertyChanged(nameof(IsHomeTab));
@@ -338,6 +352,7 @@ public sealed partial class MainViewModel : ViewModelBase
             ProfilesPage.ReloadProfiles();
         else
             HomePage.RefreshActiveInstanceInfo();
+        UpdateMenuDiscordPresence();
     }
 
     partial void OnActiveModalViewModelChanged(ViewModelBase? oldValue, ViewModelBase? newValue)
@@ -975,6 +990,10 @@ public sealed partial class MainViewModel : ViewModelBase
             if (!string.IsNullOrWhiteSpace(elyClientSecret) && string.IsNullOrWhiteSpace(AuthService.ElyByClientSecret))
                 AuthService.ElyByClientSecret = elyClientSecret;
 
+            string? discordAppId = ReadStringProperty(root, "discord_app_id");
+            if (!string.IsNullOrWhiteSpace(discordAppId) && string.IsNullOrWhiteSpace(_discordRpc.ClientId))
+                _discordRpc.ClientId = discordAppId;
+
             string? remoteLauncher = ReadStringProperty(root, "launcher") ?? ReadStringProperty(root, "launcher_version");
             string? remoteCore = ReadStringProperty(root, "core");
             string? remoteModpack = ReadStringProperty(root, "modpack");
@@ -1349,6 +1368,10 @@ public sealed partial class MainViewModel : ViewModelBase
 
             if (startedProcess != null)
             {
+                string loaderLabel = instance.LoaderType == ModLoaderType.Vanilla
+                    ? "Vanilla"
+                    : instance.LoaderType.ToString();
+                _discordRpc.SetPlaying(instance.Name, $"{instance.MinecraftVersion} • {loaderLabel}", instance.IsOfficialServer);
                 _ = TrackGameSessionAsync(instance, startedProcess, _shutdownCts.Token);
             }
         }
@@ -1405,6 +1428,8 @@ public sealed partial class MainViewModel : ViewModelBase
             sessionTimer.Stop();
             gameProcess.Dispose();
             InstanceService.RecordPlayTime(instance, sessionTimer.Elapsed);
+            if (!isHidden)
+                UpdateMenuDiscordPresence();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -2307,7 +2332,7 @@ public sealed partial class MainViewModel : ViewModelBase
         foreach (var head in OnlinePlayerHeads)
             head.Dispose();
         OnlinePlayerHeads.Clear();
-
+        _discordRpc.Clear();
         base.OnDisposing();
     }
 }

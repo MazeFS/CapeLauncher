@@ -31,6 +31,7 @@ internal sealed class Program
     {
         services.AddSingleton<IGamePathService, GamePathService>();
         services.AddSingleton<IThemeService, ThemeService>();
+        services.AddSingleton<IDiscordRpcService, DiscordRpcService>();
         services.AddSingleton<IModpackService, ModpackService>();
         services.AddSingleton<IAuthService>(sp =>
         {
