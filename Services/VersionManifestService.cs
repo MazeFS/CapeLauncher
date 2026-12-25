@@ -1,4 +1,3 @@
-#nullable enable
 using CapeLandLauncher.Models;
 using System;
 using System.Collections.Concurrent;
@@ -373,7 +372,8 @@ public sealed class VersionManifestService : IVersionManifestService
         string? loaderVersion = null,
         Func<int, IProgress<(double Percent, string Status)>?, CancellationToken, Task<string>>? ensureJavaCallback = null,
         IProgress<(double Percent, string Status)>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool verifyChecksums = false)
     {
         string versionsDir = Path.Combine(_sharedPath, "versions");
         string librariesDir = Path.Combine(_sharedPath, "libraries");
@@ -417,7 +417,7 @@ public sealed class VersionManifestService : IVersionManifestService
             if (!string.IsNullOrWhiteSpace(clientUrl))
             {
                 string clientJarPath = Path.Combine(vanillaJsonDir, $"{mcVersion.Id}.jar");
-                if (!IsValidFile(clientJarPath, clientSize, clientSha1))
+                if (!IsValidFile(clientJarPath, clientSize, clientSha1, verifyChecksums, verifyChecksums))
                 {
                     progress?.Report((15, $"Скачивание клиента {mcVersion.Id}..."));
                     await DownloadWithFallbackAsync(BuildMojangMirrors(clientUrl), clientJarPath, clientSha1, cancellationToken);
@@ -490,7 +490,7 @@ public sealed class VersionManifestService : IVersionManifestService
 
         if (downloadQueue.Count > 0)
         {
-            await DownloadLibrariesBatchAsync(downloadQueue, 30, 35, progress, cancellationToken);
+            await DownloadLibrariesBatchAsync(downloadQueue, 30, 35, progress, cancellationToken, verifyChecksums);
         }
 
         if (root.TryGetProperty("assetIndex", out var assetIndexProp))
@@ -506,13 +506,13 @@ public sealed class VersionManifestService : IVersionManifestService
                 Directory.CreateDirectory(indexesDir);
                 string indexPath = Path.Combine(indexesDir, $"{assetId}.json");
 
-                if (!IsValidFile(indexPath, assetSize, assetSha1))
+                if (!IsValidFile(indexPath, assetSize, assetSha1, verifyChecksums, false))
                 {
                     progress?.Report((66, $"Загрузка индекса ассетов {assetId}..."));
                     await DownloadWithFallbackAsync(BuildMojangMirrors(assetUrl), indexPath, assetSha1, cancellationToken);
                 }
 
-                await DownloadAssetsAsync(indexPath, assetsDir, progress, cancellationToken);
+                await DownloadAssetsAsync(indexPath, assetsDir, progress, cancellationToken, verifyChecksums);
             }
         }
 
@@ -521,12 +521,11 @@ public sealed class VersionManifestService : IVersionManifestService
         {
             var (loaderId, loaderMain) = await InstallForgeOrNeoForgeAsync(
                 mcVersion.Id, loaderType, loaderVersion, requiredJava, versionsDir, librariesDir,
-                ensureJavaCallback, progress, cancellationToken);
+                ensureJavaCallback, progress, cancellationToken, verifyChecksums);
 
             finalVersionId = loaderId;
             finalMainClass = loaderMain;
         }
-
         progress?.Report((100, "Версия готова!"));
         return new InstalledVersionInfo(finalVersionId, mcVersion.Id, finalMainClass, requiredJava);
     }
@@ -574,15 +573,21 @@ public sealed class VersionManifestService : IVersionManifestService
         string librariesDir,
         Func<int, IProgress<(double Percent, string Status)>?, CancellationToken, Task<string>>? ensureJavaCallback,
         IProgress<(double Percent, string Status)>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool verifyChecksums = false)
     {
         string expectedId = loaderType == ModLoaderType.NeoForge
             ? $"neoforge-{loaderVersion}"
             : $"{mcVersion}-forge-{loaderVersion}";
 
         string existingJson = Path.Combine(versionsDir, expectedId, $"{expectedId}.json");
-        if (File.Exists(existingJson))
+        if (File.Exists(existingJson) && AreLocalGeneratedArtifactsPresent(existingJson, librariesDir))
         {
+            if (verifyChecksums)
+            {
+                await VerifyLoaderJsonLibrariesAsync(existingJson, librariesDir, progress, ct);
+            }
+
             string? mc = TryReadMainClass(existingJson);
             if (!string.IsNullOrEmpty(mc)) return (expectedId, mc);
         }
@@ -634,11 +639,17 @@ public sealed class VersionManifestService : IVersionManifestService
                     CollectMojangLibraries(pDoc.RootElement, librariesDir, preDownloadQueue);
                 }
             }
-
             string targetJson = Path.Combine(versionsDir, actualId, $"{actualId}.json");
-            if (File.Exists(targetJson))
+            if (File.Exists(targetJson) && AreLocalGeneratedArtifactsPresent(targetJson, librariesDir))
             {
-                return (actualId, TryReadMainClass(targetJson) ?? actualMain);
+                if (verifyChecksums)
+                {
+                    await VerifyLoaderJsonLibrariesAsync(targetJson, librariesDir, progress, ct);
+                }
+
+                string? verifiedMc = TryReadMainClass(targetJson);
+                if (!string.IsNullOrEmpty(verifiedMc))
+                    return (actualId, verifiedMc);
             }
 
             if (preDownloadQueue.Count > 0)
@@ -688,8 +699,9 @@ public sealed class VersionManifestService : IVersionManifestService
             string stdout = stdoutTask.Result;
             string stderr = stderrTask.Result;
 
-            if (proc.ExitCode != 0 && !File.Exists(targetJson))
+            if (proc.ExitCode != 0 || !File.Exists(targetJson) || !AreLocalGeneratedArtifactsPresent(targetJson, librariesDir))
             {
+                TryDeleteFile(targetJson);
                 throw new Exception($"Ошибка установки {loaderType} (код {proc.ExitCode}): {stderr}\n{stdout}");
             }
 
@@ -698,6 +710,40 @@ public sealed class VersionManifestService : IVersionManifestService
         finally
         {
             TryDeleteFile(tempInstallerPath);
+        }
+    }
+
+    private static bool AreLocalGeneratedArtifactsPresent(string versionJsonPath, string librariesDir)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(versionJsonPath));
+            if (!doc.RootElement.TryGetProperty("libraries", out var libs) || libs.ValueKind != JsonValueKind.Array)
+                return true;
+
+            foreach (var lib in libs.EnumerateArray())
+            {
+                if (!lib.TryGetProperty("downloads", out var dl) ||
+                    !dl.TryGetProperty("artifact", out var art))
+                    continue;
+
+                string? url = art.TryGetProperty("url", out var u) ? u.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(url)) continue;
+
+                string? relPath = art.TryGetProperty("path", out var p) ? p.GetString() : null;
+                if (string.IsNullOrWhiteSpace(relPath)) continue;
+
+                string fullPath = Path.Combine(librariesDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                var fi = new FileInfo(fullPath);
+                if (!fi.Exists || fi.Length == 0 || !IsValidZipFile(fullPath))
+                    return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -717,12 +763,27 @@ public sealed class VersionManifestService : IVersionManifestService
         return null;
     }
 
+    private async Task VerifyLoaderJsonLibrariesAsync(
+        string versionJsonPath,
+        string librariesDir,
+        IProgress<(double Percent, string Status)>? progress,
+        CancellationToken ct)
+    {
+        string content = await File.ReadAllTextAsync(versionJsonPath, ct);
+        using var doc = JsonDocument.Parse(content);
+        var queue = new List<(string[] Urls, string DestPath, long Size, string? Sha1)>();
+        CollectMojangLibraries(doc.RootElement, librariesDir, queue);
+        if (queue.Count > 0)
+            await DownloadLibrariesBatchAsync(queue, 88, 7, progress, ct, verifyChecksums: true);
+    }
+
     private async Task DownloadLibrariesBatchAsync(
         List<(string[] Urls, string DestPath, long Size, string? Sha1)> queue,
         double startPercent,
         double spanPercent,
         IProgress<(double Percent, string Status)>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifyChecksums = false)
     {
         int totalLibs = queue.Count;
         int doneLibs = 0;
@@ -734,7 +795,7 @@ public sealed class VersionManifestService : IVersionManifestService
             new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken },
             async (item, ct) =>
             {
-                if (!IsValidFile(item.DestPath, item.Size, item.Sha1))
+                if (!IsValidFile(item.DestPath, item.Size, item.Sha1, verifyChecksums, verifyChecksums))
                 {
                     try
                     {
@@ -774,7 +835,8 @@ public sealed class VersionManifestService : IVersionManifestService
         string indexPath,
         string assetsDir,
         IProgress<(double Percent, string Status)>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifyChecksums = false)
     {
         string indexContent = await File.ReadAllTextAsync(indexPath, cancellationToken);
         using var indexDoc = JsonDocument.Parse(indexContent);
@@ -803,7 +865,7 @@ public sealed class VersionManifestService : IVersionManifestService
             string prefix = hash[..2];
             string destPath = Path.Combine(objectsDir, prefix, hash);
 
-            if (!IsValidFile(destPath, size, null))
+            if (!IsValidFile(destPath, size, verifyChecksums ? hash : null, verifyChecksums, false))
             {
                 missingAssets.Add((hash, size, destPath));
             }
@@ -1062,15 +1124,30 @@ public sealed class VersionManifestService : IVersionManifestService
         }
     }
 
-    private static bool IsValidFile(string path, long expectedSize, string? expectedSha1)
+    private static bool IsValidZipFile(string path)
+    {
+        try
+        {
+            using var archive = ZipFile.OpenRead(path);
+            return archive.Entries.Count > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsValidFile(string path, long expectedSize, string? expectedSha1, bool verifySha1 = false, bool verifyZip = false)
     {
         var fi = new FileInfo(path);
         if (!fi.Exists) return false;
         long len = fi.Length;
         if (len == 0) return false;
         if (expectedSize > 0 && len != expectedSize) return false;
-        if (expectedSize <= 0 && !string.IsNullOrWhiteSpace(expectedSha1))
-            return VerifySha1(path, expectedSha1);
+        if ((verifySha1 || expectedSize <= 0) && !string.IsNullOrWhiteSpace(expectedSha1) && !VerifySha1(path, expectedSha1))
+            return false;
+        if (verifyZip && path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) && !IsValidZipFile(path))
+            return false;
         return true;
     }
 

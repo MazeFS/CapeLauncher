@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using CapeLandLauncher.Models;
@@ -98,6 +97,7 @@ public sealed partial class ProfileTileViewModel : ObservableObject
     {
         _main.SelectInstance(Config);
         _owner.UpdateActiveHighlights();
+        _main.SwitchTab(NavigationTab.Home);
         _ = _main.PlayInstanceAsync(Config);
     }
 

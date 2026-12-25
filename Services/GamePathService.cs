@@ -1,5 +1,4 @@
-﻿#nullable enable
-using Avalonia.Platform;
+﻿using Avalonia.Platform;
 using System;
 using System.Diagnostics;
 using System.IO;

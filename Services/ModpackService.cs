@@ -1,4 +1,3 @@
-#nullable enable
 using CapeLandLauncher.Models;
 using System;
 using System.Buffers;

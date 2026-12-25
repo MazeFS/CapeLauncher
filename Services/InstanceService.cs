@@ -1,4 +1,3 @@
-#nullable enable
 using CapeLandLauncher.Models;
 using CapeLandLauncher.Services;
 using System;
@@ -8,6 +7,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Platform;
@@ -44,7 +44,272 @@ public sealed class InstanceService : IInstanceService
         Directory.CreateDirectory(IconsPath);
         Directory.CreateDirectory(ManagedModsCachePath);
     }
+    public List<LocalModEntry> GetInstalledResourcePacks(InstanceConfig instance) => ScanPacks(instance, "resourcepacks");
 
+    public bool ToggleResourcePackEnabled(InstanceConfig instance, string fileName)
+    {
+        string dir = Path.Combine(GetInstanceDirectory(instance.Id), "resourcepacks");
+        return TogglePackFile(dir, fileName);
+    }
+
+    public bool DeleteResourcePack(InstanceConfig instance, string fileName)
+    {
+        string dir = Path.Combine(GetInstanceDirectory(instance.Id), "resourcepacks");
+        return DeletePackFile(dir, fileName);
+    }
+
+    public List<LocalModEntry> GetInstalledShaderPacks(InstanceConfig instance) => ScanPacks(instance, "shaderpacks");
+
+    public bool ToggleShaderPackEnabled(InstanceConfig instance, string fileName)
+    {
+        string dir = Path.Combine(GetInstanceDirectory(instance.Id), "shaderpacks");
+        return TogglePackFile(dir, fileName);
+    }
+
+    public bool DeleteShaderPack(InstanceConfig instance, string fileName)
+    {
+        string dir = Path.Combine(GetInstanceDirectory(instance.Id), "shaderpacks");
+        return DeletePackFile(dir, fileName);
+    }
+
+    private static string StripMinecraftFormatting(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        string cleaned = Regex.Replace(raw, @"[§\u00A7][0-9a-fk-orA-FK-OR]", string.Empty);
+        cleaned = Regex.Replace(cleaned, @"[\r\n\t]+", " ");
+        return cleaned.Trim();
+    }
+
+    private static string CleanPackTitle(string rawFileName)
+    {
+        string name = Path.GetFileNameWithoutExtension(rawFileName);
+        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            name = Path.GetFileNameWithoutExtension(name);
+
+        name = StripMinecraftFormatting(name);
+        name = name.Replace('_', ' ').Replace('-', ' ');
+        name = Regex.Replace(name, @"\s+", " ");
+        return name.Trim();
+    }
+
+    private List<LocalModEntry> ScanPacks(InstanceConfig instance, string folder)
+    {
+        string instanceDir = GetInstanceDirectory(instance.Id);
+        return ScanLocalPacks(Path.Combine(instanceDir, folder), instanceDir);
+    }
+
+    private static List<LocalModEntry> ScanLocalPacks(string targetDir, string instanceDir)
+    {
+        var result = new List<LocalModEntry>();
+        if (!Directory.Exists(targetDir)) return result;
+
+        foreach (string file in Directory.GetFiles(targetDir))
+        {
+            string name = Path.GetFileName(file);
+            bool isZip = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            bool isDisabled = name.EndsWith(".zip.disabled", StringComparison.OrdinalIgnoreCase);
+            if (!isZip && !isDisabled) continue;
+
+            string baseName = isDisabled ? name[..^".disabled".Length] : name;
+            long size = new FileInfo(file).Length;
+            var (desc, version, iconBytes) = ExtractPackMetadata(file, isZip || isDisabled, instanceDir);
+
+            string title = CleanPackTitle(baseName);
+            string? versionText = !string.IsNullOrWhiteSpace(version) ? version : (desc != null && desc.Length <= 30 ? desc : null);
+
+            result.Add(new LocalModEntry(name, file, isZip, false, size, title, versionText, iconBytes));
+        }
+
+        foreach (string subDir in Directory.GetDirectories(targetDir))
+        {
+            string name = Path.GetFileName(subDir);
+            bool isDisabled = name.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
+            string baseName = isDisabled ? name[..^".disabled".Length] : name;
+            long size = GetDirectorySize(subDir);
+            var (desc, version, iconBytes) = ExtractDirectoryPackMetadata(subDir, instanceDir);
+
+            string title = CleanPackTitle(baseName);
+            string? versionText = !string.IsNullOrWhiteSpace(version) ? version : (desc != null && desc.Length <= 30 ? desc : null);
+
+            result.Add(new LocalModEntry(name, subDir, !isDisabled, false, size, title, versionText, iconBytes));
+        }
+
+        return result.OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static (string? Description, string? Version, byte[]? IconBytes) ExtractPackMetadata(string zipPath, bool isZip, string instanceDir)
+    {
+        if (!isZip || !File.Exists(zipPath) || new FileInfo(zipPath).Length < 64)
+            return (null, null, null);
+
+        try
+        {
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            string? desc = null;
+            string? version = null;
+            byte[]? iconBytes = null;
+
+            var mcmetaEntry = archive.Entries.FirstOrDefault(e =>
+                string.Equals(e.FullName, "pack.mcmeta", StringComparison.OrdinalIgnoreCase));
+
+            if (mcmetaEntry != null)
+            {
+                try
+                {
+                    using var s = mcmetaEntry.Open();
+                    using var doc = JsonDocument.Parse(s);
+                    if (doc.RootElement.TryGetProperty("pack", out var pack))
+                    {
+                        if (pack.TryGetProperty("description", out var dp))
+                        {
+                            string? rawDesc = dp.ValueKind switch
+                            {
+                                JsonValueKind.String => dp.GetString(),
+                                JsonValueKind.Object when dp.TryGetProperty("text", out var tp) => tp.GetString(),
+                                _ => null
+                            };
+                            if (!string.IsNullOrWhiteSpace(rawDesc))
+                                desc = StripMinecraftFormatting(rawDesc);
+                        }
+                        if (pack.TryGetProperty("pack_format", out var pf))
+                            version = $"v{pf}";
+                    }
+                }
+                catch { }
+            }
+
+            var iconEntry = archive.Entries.FirstOrDefault(e =>
+                string.Equals(e.FullName, "pack.png", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(e.FullName, "icon.png", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(e.FullName, "shaders/pack.png", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(e.FullName, "shaders/icon.png", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Path.GetFileName(e.FullName), "pack.png", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Path.GetFileName(e.FullName), "icon.png", StringComparison.OrdinalIgnoreCase));
+
+            if (iconEntry != null && iconEntry.Length < 4 * 1024 * 1024)
+            {
+                using var ms = new MemoryStream();
+                using var es = iconEntry.Open();
+                es.CopyTo(ms);
+                iconBytes = ms.ToArray();
+            }
+
+            if (iconBytes == null)
+            {
+                string fileName = Path.GetFileName(zipPath);
+                if (fileName.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
+                    fileName = fileName[..^".disabled".Length];
+                string cachedIcon = Path.Combine(instanceDir, ".cache", "icons", $"{fileName}.png");
+                if (File.Exists(cachedIcon))
+                {
+                    try { iconBytes = File.ReadAllBytes(cachedIcon); } catch { }
+                }
+            }
+
+            return (desc, version, iconBytes);
+        }
+        catch
+        {
+            return (null, null, null);
+        }
+    }
+
+    private static (string? Description, string? Version, byte[]? IconBytes) ExtractDirectoryPackMetadata(string dirPath, string instanceDir)
+    {
+        try
+        {
+            string mcmeta = Path.Combine(dirPath, "pack.mcmeta");
+            string? desc = null;
+            string? version = null;
+            if (File.Exists(mcmeta))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(mcmeta));
+                if (doc.RootElement.TryGetProperty("pack", out var pack))
+                {
+                    if (pack.TryGetProperty("description", out var dp))
+                    {
+                        string? rawDesc = dp.ValueKind switch
+                        {
+                            JsonValueKind.String => dp.GetString(),
+                            JsonValueKind.Object when dp.TryGetProperty("text", out var tp) => tp.GetString(),
+                            _ => null
+                        };
+                        if (!string.IsNullOrWhiteSpace(rawDesc))
+                            desc = StripMinecraftFormatting(rawDesc);
+                    }
+                    if (pack.TryGetProperty("pack_format", out var pf))
+                        version = $"v{pf}";
+                }
+            }
+
+            string[] iconCandidates =
+            {
+                Path.Combine(dirPath, "pack.png"),
+                Path.Combine(dirPath, "icon.png"),
+                Path.Combine(dirPath, "shaders", "pack.png"),
+                Path.Combine(dirPath, "shaders", "icon.png")
+            };
+
+            byte[]? iconBytes = null;
+            foreach (string ic in iconCandidates)
+            {
+                if (File.Exists(ic))
+                {
+                    try { iconBytes = File.ReadAllBytes(ic); break; } catch { }
+                }
+            }
+
+            if (iconBytes == null)
+            {
+                string dirName = Path.GetFileName(dirPath);
+                if (dirName.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
+                    dirName = dirName[..^".disabled".Length];
+                string cachedIcon = Path.Combine(instanceDir, ".cache", "icons", $"{dirName}.png");
+                if (File.Exists(cachedIcon))
+                {
+                    try { iconBytes = File.ReadAllBytes(cachedIcon); } catch { }
+                }
+            }
+
+            return (desc, version, iconBytes);
+        }
+        catch
+        {
+            return (null, null, null);
+        }
+    }
+
+    private static bool TogglePackFile(string targetDir, string fileName)
+    {
+        string currentPath = Path.Combine(targetDir, fileName);
+        if (!File.Exists(currentPath) && !Directory.Exists(currentPath)) return false;
+
+        string targetPath = fileName.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(targetDir, fileName[..^".disabled".Length])
+            : currentPath + ".disabled";
+
+        if (File.Exists(currentPath))
+            File.Move(currentPath, targetPath, overwrite: true);
+        else if (Directory.Exists(currentPath))
+            Directory.Move(currentPath, targetPath);
+
+        return true;
+    }
+
+    private static bool DeletePackFile(string targetDir, string fileName)
+    {
+        string fullPath = Path.Combine(targetDir, fileName);
+        if (File.Exists(fullPath))
+        {
+            TryDeleteFile(fullPath);
+            return true;
+        }
+        if (Directory.Exists(fullPath))
+        {
+            try { Directory.Delete(fullPath, true); return true; } catch { }
+        }
+        return false;
+    }
     public string GetInstanceDirectory(string instanceId)
     {
         string safeId = SanitizeFolderId(instanceId);
@@ -361,29 +626,7 @@ public sealed class InstanceService : IInstanceService
         string dir = GetInstanceDirectory(config.Id);
         if (!Directory.Exists(dir)) return;
 
-        // Use EnumerateFiles to avoid loading all paths into memory at once
-        // Limit to 10000 files as safety measure
-        int fileCount = 0;
-        const int MaxFiles = 10000;
-        foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-        {
-            if (fileCount++ >= MaxFiles) break;
-            try { File.SetAttributes(file, FileAttributes.Normal); }
-            catch (Exception ex) { Log.Catch(ex, "DeleteInstance:SetAttributes"); }
-        }
-
-        for (int i = 0; i < 3; i++)
-        {
-            try
-            {
-                Directory.Delete(dir, true);
-                return;
-            }
-            catch (IOException)
-            {
-                Thread.Sleep(150);
-            }
-        }
+        FileSystemUtil.DeleteDirectoryWithRetry(dir, "DeleteInstance");
     }
 
     public void RecordPlayTime(InstanceConfig config, TimeSpan elapsed)
@@ -439,6 +682,24 @@ public sealed class InstanceService : IInstanceService
         SaveInstance(instance);
     }
 
+    private static string? GetPreferredCslTag(ModLoaderType loaderType, string mcVersion)
+    {
+        if (loaderType == ModLoaderType.NeoForge && string.Equals(mcVersion, "1.20.1", StringComparison.OrdinalIgnoreCase))
+            return "ForgeV2";
+
+        if (loaderType != ModLoaderType.Forge) return null;
+
+        string[] parts = mcVersion.Split('.');
+        if (parts.Length >= 2 && int.TryParse(parts[0], out int major) && major == 1 && int.TryParse(parts[1], out int minor))
+        {
+            int patch = parts.Length >= 3 && int.TryParse(parts[2], out int p) ? p : 0;
+            if (minor is >= 8 and <= 16) return "ForgeV1";
+            if ((minor is >= 17 and <= 19) || (minor == 20 && patch <= 4)) return "ForgeV2";
+        }
+
+        return null;
+    }
+
     private async Task EnsureCustomSkinLoaderAsync(
         InstanceConfig instance,
         string instanceDir,
@@ -449,6 +710,15 @@ public sealed class InstanceService : IInstanceService
     {
         await EnsureCustomSkinLoaderConfigAsync(instanceDir, cancellationToken);
 
+        string? preferredTag = GetPreferredCslTag(instance.LoaderType, instance.MinecraftVersion);
+        if (!string.IsNullOrEmpty(preferredTag))
+        {
+            foreach (string file in Directory.GetFiles(modsDir, "CustomSkinLoader_Universal*"))
+            {
+                TryDeleteFile(file);
+            }
+        }
+
         bool hasCslJar = Directory.GetFiles(modsDir, "CustomSkinLoader*.jar").Length > 0 ||
                          Directory.GetFiles(modsDir, "CustomSkinLoader*.jar.disabled").Length > 0;
         if (hasCslJar || modrinthService == null) return;
@@ -456,12 +726,29 @@ public sealed class InstanceService : IInstanceService
         try
         {
             string loaderStr = instance.LoaderType.ToString().ToLowerInvariant();
-            var versionInfo = await modrinthService.GetCompatibleVersionAsync(
+            List<ModrinthVersionInfo> candidates = await modrinthService.GetCompatibleVersionsAsync(
                 "customskinloader",
                 instance.MinecraftVersion,
                 loaderStr,
                 ModrinthProjectType.Mod,
                 cancellationToken);
+
+            ModrinthVersionInfo? versionInfo = null;
+            if (!string.IsNullOrEmpty(preferredTag))
+            {
+                versionInfo = candidates.FirstOrDefault(v =>
+                                  string.Equals(v.VersionType, "release", StringComparison.OrdinalIgnoreCase) &&
+                                  (v.FileName.Contains(preferredTag, StringComparison.OrdinalIgnoreCase) ||
+                                   v.VersionNumber.Contains(preferredTag, StringComparison.OrdinalIgnoreCase)))
+                              ?? candidates.FirstOrDefault(v =>
+                                  v.FileName.Contains(preferredTag, StringComparison.OrdinalIgnoreCase) ||
+                                  v.VersionNumber.Contains(preferredTag, StringComparison.OrdinalIgnoreCase))
+                              ?? candidates.FirstOrDefault(v =>
+                                  !v.FileName.Contains("Universal", StringComparison.OrdinalIgnoreCase));
+            }
+
+            versionInfo ??= candidates.FirstOrDefault(v => string.Equals(v.VersionType, "release", StringComparison.OrdinalIgnoreCase))
+                            ?? candidates.FirstOrDefault();
 
             if (versionInfo != null)
             {
@@ -694,6 +981,7 @@ public sealed class InstanceService : IInstanceService
         string modsDir = GetModsDirectory(instance.Id);
         if (!Directory.Exists(modsDir)) return new List<LocalModEntry>();
 
+        string instanceDir = GetInstanceDirectory(instance.Id);
         var managedNames = new HashSet<string>(instance.InstalledManagedMods.Values, StringComparer.OrdinalIgnoreCase);
         var result = new List<LocalModEntry>();
 
@@ -708,7 +996,8 @@ public sealed class InstanceService : IInstanceService
             bool isManaged = managedNames.Contains(baseName);
             long size = new FileInfo(file).Length;
 
-            result.Add(new LocalModEntry(name, file, isEnabled, isManaged, size));
+            var (displayName, version, iconBytes) = ExtractModJarInfo(file, instanceDir);
+            result.Add(new LocalModEntry(name, file, isEnabled, isManaged, size, displayName, version, iconBytes));
         }
 
         return result
@@ -795,28 +1084,211 @@ public sealed class InstanceService : IInstanceService
             Directory.Delete(full, true);
         }
     }
+    private static (string? Name, string? Version, byte[]? IconBytes) ExtractModJarInfo(string jarPath, string instanceDir)
+    {
+        try
+        {
+            if (!File.Exists(jarPath) || new FileInfo(jarPath).Length < 100)
+                return (null, null, null);
 
+            using var archive = System.IO.Compression.ZipFile.OpenRead(jarPath);
+            string? name = null;
+            string? version = null;
+            byte[]? iconBytes = null;
+            string? iconPath = null;
+
+            var fabricEntry = archive.GetEntry("fabric.mod.json");
+            if (fabricEntry != null)
+            {
+                try
+                {
+                    using var s = fabricEntry.Open();
+                    using var doc = JsonDocument.Parse(s);
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("name", out var np) && np.ValueKind == JsonValueKind.String)
+                        name = np.GetString();
+                    if (r.TryGetProperty("version", out var vp) && vp.ValueKind == JsonValueKind.String)
+                        version = vp.GetString();
+                    if (r.TryGetProperty("icon", out var ip))
+                    {
+                        if (ip.ValueKind == JsonValueKind.String)
+                            iconPath = ip.GetString();
+                        else if (ip.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (var p in ip.EnumerateObject())
+                            {
+                                if (p.Value.ValueKind == JsonValueKind.String)
+                                {
+                                    iconPath = p.Value.GetString();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (name == null)
+            {
+                var quiltEntry = archive.GetEntry("quilt.mod.json");
+                if (quiltEntry != null)
+                {
+                    try
+                    {
+                        using var s = quiltEntry.Open();
+                        using var doc = JsonDocument.Parse(s);
+                        if (doc.RootElement.TryGetProperty("quilt_loader", out var ql) &&
+                            ql.TryGetProperty("metadata", out var meta))
+                        {
+                            if (meta.TryGetProperty("name", out var np) && np.ValueKind == JsonValueKind.String)
+                                name = np.GetString();
+                            if (meta.TryGetProperty("version", out var vp) && vp.ValueKind == JsonValueKind.String)
+                                version = vp.GetString();
+                            if (meta.TryGetProperty("icon", out var ip) && ip.ValueKind == JsonValueKind.String)
+                                iconPath = ip.GetString();
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            if (name == null)
+            {
+                var tomlEntry = archive.GetEntry("META-INF/mods.toml");
+                if (tomlEntry != null)
+                {
+                    try
+                    {
+                        using var sr = new StreamReader(tomlEntry.Open(), Encoding.UTF8);
+                        string? line;
+                        while ((line = sr.ReadLine()) != null)
+                        {
+                            line = line.Trim();
+                            if (name == null && line.StartsWith("displayName", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int eq = line.IndexOf('=');
+                                if (eq > 0) name = line[(eq + 1)..].Trim().Trim('"', '\'');
+                            }
+                            if (version == null && line.StartsWith("version", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int eq = line.IndexOf('=');
+                                if (eq > 0)
+                                {
+                                    string v = line[(eq + 1)..].Trim().Trim('"', '\'');
+                                    if (!v.Contains("${")) version = v;
+                                }
+                            }
+                            if (iconPath == null && line.StartsWith("logoFile", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int eq = line.IndexOf('=');
+                                if (eq > 0) iconPath = line[(eq + 1)..].Trim().Trim('"', '\'');
+                            }
+                            if (name != null && iconPath != null && version != null) break;
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            if (name == null)
+            {
+                var mcmodEntry = archive.GetEntry("mcmod.info");
+                if (mcmodEntry != null)
+                {
+                    try
+                    {
+                        using var s = mcmodEntry.Open();
+                        using var doc = JsonDocument.Parse(s);
+                        JsonElement item = doc.RootElement;
+                        if (item.ValueKind == JsonValueKind.Array && item.GetArrayLength() > 0)
+                            item = item[0];
+                        if (item.ValueKind == JsonValueKind.Object)
+                        {
+                            if (item.TryGetProperty("name", out var np) && np.ValueKind == JsonValueKind.String)
+                                name = np.GetString();
+                            if (item.TryGetProperty("version", out var vp) && vp.ValueKind == JsonValueKind.String)
+                                version = vp.GetString();
+                            if (item.TryGetProperty("logoFile", out var lp) && lp.ValueKind == JsonValueKind.String)
+                                iconPath = lp.GetString();
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(iconPath))
+            {
+                string normIcon = iconPath.Replace('\\', '/').TrimStart('/');
+                var iconEntry = archive.GetEntry(normIcon) ?? archive.GetEntry(Path.GetFileName(normIcon));
+                if (iconEntry != null && iconEntry.Length > 0 && iconEntry.Length < 2 * 1024 * 1024)
+                {
+                    using var ms = new MemoryStream();
+                    using var es = iconEntry.Open();
+                    es.CopyTo(ms);
+                    iconBytes = ms.ToArray();
+                }
+            }
+
+            if (iconBytes == null)
+            {
+                foreach (string fallback in new[] { "icon.png", "logo.png", "pack.png" })
+                {
+                    var e = archive.GetEntry(fallback);
+                    if (e != null && e.Length > 0 && e.Length < 1024 * 1024)
+                    {
+                        using var ms = new MemoryStream();
+                        using var es = e.Open();
+                        es.CopyTo(ms);
+                        iconBytes = ms.ToArray();
+                        break;
+                    }
+                }
+            }
+
+            if (iconBytes == null)
+            {
+                string fileName = Path.GetFileName(jarPath);
+                if (fileName.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
+                    fileName = fileName[..^".disabled".Length];
+                string cachedIcon = Path.Combine(instanceDir, ".cache", "icons", $"{fileName}.png");
+                if (File.Exists(cachedIcon))
+                {
+                    try { iconBytes = File.ReadAllBytes(cachedIcon); } catch { }
+                }
+            }
+
+            return (name, version, iconBytes);
+        }
+        catch
+        {
+            return (null, null, null);
+        }
+    }
     public async Task<string> ReadLatestLogAsync(InstanceConfig instance, int maxLines = 250)
     {
         string instanceDir = GetInstanceDirectory(instance.Id);
         string[] candidates =
         {
-            Path.Combine(instanceDir, "logs", "latest.log"),
             Path.Combine(instanceDir, "launcher_crash.log"),
-            Path.Combine(instanceDir, "launcher_game.log")
+            Path.Combine(instanceDir, "launcher_game.log"),
+            Path.Combine(instanceDir, "logs", "latest.log")
         };
 
-        foreach (string path in candidates)
+        var ordered = candidates
+            .Where(File.Exists)
+            .OrderByDescending(File.GetLastWriteTimeUtc);
+
+        foreach (string path in ordered)
         {
-            if (!File.Exists(path)) continue;
             try
             {
                 return await Task.Run(() =>
                 {
                     using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    if (fs.Length == 0) return "Лог пуст.";
+                    if (fs.Length == 0) return $"[Файл: {path}]\nЛог пуст.";
 
-                    long maxBytesToRead = 128 * 1024;
+                    long maxBytesToRead = 1024 * 1024;
                     long startPos = Math.Max(0, fs.Length - maxBytesToRead);
                     fs.Seek(startPos, SeekOrigin.Begin);
 
@@ -824,13 +1296,14 @@ public sealed class InstanceService : IInstanceService
                     string raw = reader.ReadToEnd();
 
                     var lines = raw.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                    var tail = lines.TakeLast(maxLines);
+                    int effectiveMax = Math.Max(maxLines, 2000);
+                    var tail = lines.TakeLast(effectiveMax);
 
-                    string notice = startPos > 0
-                        ? $"[Показаны последние {maxLines} строк лога. Полный файл: {Path.GetFileName(path)}]\n\n"
-                        : string.Empty;
+                    string header = startPos > 0 || lines.Length > effectiveMax
+                        ? $"[Файл: {path} | показаны последние {effectiveMax} строк]\n\n"
+                        : $"[Файл: {path}]\n\n";
 
-                    return notice + string.Join(Environment.NewLine, tail);
+                    return header + string.Join(Environment.NewLine, tail);
                 });
             }
             catch (Exception ex)

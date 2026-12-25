@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -475,7 +474,6 @@ public sealed partial class MainViewModel : ViewModelBase
     private void OpenSettingsModal() =>
         ActiveModalViewModel = _serviceProvider.GetRequiredService<SettingsViewModel>();
 
-    [RelayCommand]
     public void CloseActiveModal() => ActiveModalViewModel = null;
 
     public async Task<string> LoadNewsMarkdownAsync()
@@ -721,17 +719,6 @@ public sealed partial class MainViewModel : ViewModelBase
         AuthService.SetActiveAccount(account.Id);
         ApplyAuthenticatedProfile(account, loadCachedImmediately: true);
         _ = RefreshTexturesInBackgroundAsync(account);
-    }
-
-    public void SwitchAccount(string accountId)
-    {
-        AuthService.SetActiveAccount(accountId);
-        LauncherAccount? next = AuthService.GetActiveAccount();
-        if (next != null)
-        {
-            ApplyAuthenticatedProfile(next, loadCachedImmediately: true);
-            _ = RefreshTexturesInBackgroundAsync(next);
-        }
     }
 
     public void RemoveAccount(string accountId)
@@ -1411,9 +1398,11 @@ public sealed partial class MainViewModel : ViewModelBase
             });
         }
 
+        int? exitCode = null;
         try
         {
             await gameProcess.WaitForExitAsync(cancellationToken);
+            exitCode = gameProcess.ExitCode;
         }
         catch (OperationCanceledException)
         {
@@ -1428,11 +1417,38 @@ public sealed partial class MainViewModel : ViewModelBase
             sessionTimer.Stop();
             gameProcess.Dispose();
             InstanceService.RecordPlayTime(instance, sessionTimer.Elapsed);
-            if (!isHidden)
-                UpdateMenuDiscordPresence();
+
+            string? crashPath = null;
+            if (exitCode is not null and not 0 && !isHidden)
+            {
+                try
+                {
+                    string instanceDir = InstanceService.GetInstanceDirectory(instance.Id);
+                    string gameLog = Path.Combine(instanceDir, "launcher_game.log");
+                    string crashLog = Path.Combine(instanceDir, "launcher_crash.log");
+                    if (File.Exists(gameLog) && new FileInfo(gameLog).Length > 0)
+                    {
+                        File.Copy(gameLog, crashLog, overwrite: true);
+                        crashPath = crashLog;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Catch(ex, "TrackGameSessionAsync:CopyCrashLog");
+                }
+            }
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                if (exitCode is not null and not 0 && !isHidden)
+                {
+                    IsStatusError = true;
+                    StatusTextColor = "#F87171";
+                    StatusText = !string.IsNullOrEmpty(crashPath)
+                        ? $"Игра завершилась с ошибкой (код {exitCode}). Лог: {crashPath}"
+                        : $"Игра завершилась с ошибкой (код {exitCode}). Проверьте вкладку «Логи».";
+                }
+
                 _profilesPage?.ReloadProfiles();
                 _homePage?.RefreshActiveInstanceInfo();
 
@@ -1454,9 +1470,10 @@ public sealed partial class MainViewModel : ViewModelBase
     public async Task<InstalledVersionInfo> EnsureInstanceCoreInstalledAsync(
         InstanceConfig instance,
         IProgress<(double Percent, string Status)>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool verifyChecksums = false)
     {
-        var versions = await VersionManifestService.GetMinecraftVersionsAsync(releasesOnly: false, cancellationToken: cancellationToken);
+        var versions = await VersionManifestService.GetMinecraftVersionsAsync(releasesOnly: false, forceRefresh: verifyChecksums, cancellationToken: cancellationToken);
         McVersionEntry? targetEntry = versions.FirstOrDefault(v =>
             string.Equals(v.Id, instance.MinecraftVersion, StringComparison.OrdinalIgnoreCase));
 
@@ -1469,7 +1486,8 @@ public sealed partial class MainViewModel : ViewModelBase
             instance.LoaderVersion,
             EnsureJavaAndGetExeAsync,
             progress,
-            cancellationToken);
+            cancellationToken,
+            verifyChecksums);
     }
 
     private async Task<string> EnsureJavaAndGetExeAsync(
@@ -1502,9 +1520,9 @@ public sealed partial class MainViewModel : ViewModelBase
             if (IsCoreUpdateAvailable)
             {
                 StatusText = "Обновление официального ядра...";
-                SafeDeleteDirectory(Path.Combine(sharedPath, "versions", _officialMcVersion));
-                SafeDeleteDirectory(Path.Combine(sharedPath, "versions", $"{_officialMcVersion}-fabric"));
-                SafeDeleteDirectory(Path.Combine(instanceDir, ".fabric"));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(sharedPath, "versions", _officialMcVersion));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(sharedPath, "versions", $"{_officialMcVersion}-fabric"));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(instanceDir, ".fabric"));
             }
 
             var coreProgress = new Progress<(double Percent, string Status)>(p =>
@@ -1602,7 +1620,7 @@ public sealed partial class MainViewModel : ViewModelBase
                     StatusText = $"Эмоции: {p.Status}";
                 });
 
-                if (IsEmotesUpdateAvailable) SafeDeleteDirectory(emotesFolder);
+                if (IsEmotesUpdateAvailable) FileSystemUtil.DeleteDirectoryWithRetry(emotesFolder);
                 await ModManagerService.DownloadAndExtractPackAsync(_emotesUrls, emotesFolder, progress, cancellationToken);
 
                 CurrentEmotesVersion = LatestEmotesVersion;
@@ -1612,7 +1630,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         else if (CurrentEmotesVersion != "0.0.0")
         {
-            SafeDeleteDirectory(emotesFolder);
+            FileSystemUtil.DeleteDirectoryWithRetry(emotesFolder);
             CurrentEmotesVersion = "0.0.0";
             IsEmotesUpdateAvailable = false;
             SaveInstalledVersions();
@@ -1629,7 +1647,7 @@ public sealed partial class MainViewModel : ViewModelBase
                     StatusText = $"Шейдеры: {p.Status}";
                 });
 
-                if (IsShadersUpdateAvailable) SafeDeleteDirectory(shadersFolder);
+                if (IsShadersUpdateAvailable) FileSystemUtil.DeleteDirectoryWithRetry(shadersFolder);
                 await ModManagerService.DownloadAndExtractPackAsync(_shadersUrls, shadersFolder, progress, cancellationToken);
                 FlattenArchivesSafely(shadersFolder, "*.zip");
 
@@ -1640,7 +1658,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         else if (CurrentShadersVersion != "0.0.0")
         {
-            SafeDeleteDirectory(shadersFolder);
+            FileSystemUtil.DeleteDirectoryWithRetry(shadersFolder);
             CurrentShadersVersion = "0.0.0";
             IsShadersUpdateAvailable = false;
             SaveInstalledVersions();
@@ -1657,7 +1675,7 @@ public sealed partial class MainViewModel : ViewModelBase
                     StatusText = $"Текстуры: {p.Status}";
                 });
 
-                if (IsResourcesUpdateAvailable) SafeDeleteDirectory(resourcePacksFolder);
+                if (IsResourcesUpdateAvailable) FileSystemUtil.DeleteDirectoryWithRetry(resourcePacksFolder);
                 await ModManagerService.DownloadAndExtractPackAsync(_resourcesUrls, resourcePacksFolder, progress, cancellationToken);
                 FlattenArchivesSafely(resourcePacksFolder, "*.zip");
                 EnableAllResourcePacks(instanceDir);
@@ -1669,7 +1687,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         else if (CurrentResourcesVersion != "0.0.0")
         {
-            SafeDeleteDirectory(resourcePacksFolder);
+            FileSystemUtil.DeleteDirectoryWithRetry(resourcePacksFolder);
             ResetResourcePacksInOptions(instanceDir);
             CurrentResourcesVersion = "0.0.0";
             IsResourcesUpdateAvailable = false;
@@ -1818,6 +1836,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (LauncherService.HasRequiredJava(requiredMajor)) return;
 
         string runtimeDir = Path.Combine(InstanceService.SharedPath, "runtime", $"jre-{requiredMajor}");
+        FileSystemUtil.DeleteDirectoryWithRetry(runtimeDir);
         string os = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows"
             : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "mac"
             : "linux";
@@ -1829,27 +1848,59 @@ public sealed partial class MainViewModel : ViewModelBase
             StatusText = $"Загрузка Java {requiredMajor} (один раз): {p.Status}";
         });
 
-        var urls = new List<string>();
+        bool preferZulu = requiredMajor == 8 &&
+                          RuntimeInformation.IsOSPlatform(OSPlatform.OSX) &&
+                          RuntimeInformation.OSArchitecture == Architecture.Arm64;
 
-        if (requiredMajor == 8 && RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && RuntimeInformation.OSArchitecture == Architecture.Arm64)
+        if (!preferZulu)
         {
-            string? zuluUrl = await ResolveZuluMacArm64UrlAsync(8, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(zuluUrl))
-                urls.Add(zuluUrl);
+            try
+            {
+                string adoptiumUrl = $"https://api.adoptium.net/v3/binary/latest/{requiredMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
+                await ModManagerService.DownloadAndExtractPackAsync(adoptiumUrl, runtimeDir, javaProgress, cancellationToken);
+                ModManagerService.EnsureRuntimeUnixPermissions(runtimeDir);
+                File.WriteAllText(Path.Combine(runtimeDir, ".jre_ready"), "ok", new UTF8Encoding(false));
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Catch(ex, "EnsureJavaRuntimeAsync:Adoptium");
+            }
         }
 
-        urls.Add($"https://api.adoptium.net/v3/binary/latest/{requiredMajor}/ga/{os}/{arch}/jre/hotspot/normal/eclipse");
+        var fallbackUrls = new List<string>();
+        string? zuluUrl = await ResolveZuluJavaUrlAsync(requiredMajor, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(zuluUrl))
+            fallbackUrls.Add(zuluUrl);
 
-        await ModManagerService.DownloadAndExtractPackAsync(urls.ToArray(), runtimeDir, javaProgress, cancellationToken);
+        string? libericaUrl = await ResolveLibericaJavaUrlAsync(requiredMajor, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(libericaUrl))
+            fallbackUrls.Add(libericaUrl);
+
+        if (fallbackUrls.Count == 0)
+            throw new Exception($"Не удалось скачать Java {requiredMajor} ни с одного зеркала.");
+
+        await ModManagerService.DownloadAndExtractPackAsync(fallbackUrls.ToArray(), runtimeDir, javaProgress, cancellationToken);
         ModManagerService.EnsureRuntimeUnixPermissions(runtimeDir);
+        File.WriteAllText(Path.Combine(runtimeDir, ".jre_ready"), "ok", new UTF8Encoding(false));
     }
 
-    private async Task<string?> ResolveZuluMacArm64UrlAsync(int javaMajor, CancellationToken cancellationToken)
+    private async Task<string?> ResolveZuluJavaUrlAsync(int javaMajor, CancellationToken cancellationToken)
     {
         try
         {
+            string os = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows"
+                : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "macos"
+                : "linux";
+            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm" : "x64";
+            string archiveType = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "zip" : "tar.gz";
+
             string apiUrl =
-                $"https://api.azul.com/metadata/v1/zulu/packages/?java_version={javaMajor}&os=macos&arch=arm&archive_type=tar.gz&java_package_type=jre&javafx_bundled=false&release_status=ga&availability_types=CA&latest=true&page_size=1";
+                $"https://api.azul.com/metadata/v1/zulu/packages/?java_version={javaMajor}&os={os}&arch={arch}&archive_type={archiveType}&java_package_type=jre&javafx_bundled=false&release_status=ga&availability_types=CA&latest=true&page_size=1";
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(10));
             string json = await _httpClient.GetStringAsync(apiUrl, cts.Token);
@@ -1863,7 +1914,37 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Log.Catch(ex, "ResolveZuluMacArm64UrlAsync");
+            Log.Catch(ex, "ResolveZuluJavaUrlAsync");
+        }
+        return null;
+    }
+
+    private async Task<string?> ResolveLibericaJavaUrlAsync(int javaMajor, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string os = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows"
+                : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "macos"
+                : "linux";
+            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm" : "x86";
+            string pkgType = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "zip" : "tar.gz";
+
+            string apiUrl =
+                $"https://api.bell-sw.com/v1/liberica/releases?version-feature={javaMajor}&bitness=64&os={os}&arch={arch}&package-type={pkgType}&bundle-type=jre&version-modifier=latest";
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            string json = await _httpClient.GetStringAsync(apiUrl, cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+            {
+                var first = doc.RootElement[0];
+                if (first.TryGetProperty("downloadUrl", out var urlProp) && urlProp.ValueKind == JsonValueKind.String)
+                    return urlProp.GetString();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Catch(ex, "ResolveLibericaJavaUrlAsync");
         }
         return null;
     }
@@ -1893,7 +1974,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IProgress<(double Percent, string Status)> progress,
         CancellationToken cancellationToken)
     {
-        SafeDeleteDirectory(tempDir);
+        FileSystemUtil.DeleteDirectoryWithRetry(tempDir);
 
         try
         {
@@ -1918,7 +1999,7 @@ public sealed partial class MainViewModel : ViewModelBase
             }
             else if (wipeAllModsIfNoManifest)
             {
-                SafeDeleteDirectory(modsFolder);
+                FileSystemUtil.DeleteDirectoryWithRetry(modsFolder);
                 Directory.CreateDirectory(modsFolder);
             }
 
@@ -1934,7 +2015,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         finally
         {
-            SafeDeleteDirectory(tempDir);
+            FileSystemUtil.DeleteDirectoryWithRetry(tempDir);
         }
     }
 
@@ -1946,7 +2027,7 @@ public sealed partial class MainViewModel : ViewModelBase
             if (!Directory.Exists(nestedCore)) continue;
 
             MergeDirectory(nestedCore, targetRoot);
-            SafeDeleteDirectory(nestedCore);
+            FileSystemUtil.DeleteDirectoryWithRetry(nestedCore);
         }
     }
 
@@ -2001,6 +2082,9 @@ public sealed partial class MainViewModel : ViewModelBase
         if (!IsRemoteNewer(CurrentLauncherVersion, downloadedVersion))
         {
             IsLauncherUpdateAvailable = false;
+            CurrentLauncherVersion = LatestLauncherVersion;
+            SaveInstalledVersions();
+            SaveSettings();
             try { File.Delete(newExe); } catch (Exception ex) { Log.Catch(ex, "PerformLauncherUpdateAsync:DeleteOldExe"); }
             return;
         }
@@ -2078,8 +2162,9 @@ public sealed partial class MainViewModel : ViewModelBase
             Directory.CreateDirectory(GamePath);
 
             var asmVer = Assembly.GetExecutingAssembly().GetName().Version;
-            CurrentLauncherVersion = asmVer != null
-                ? $"{asmVer.Major}.{asmVer.Minor}.{Math.Max(0, asmVer.Build)}"
+            bool isExplicitVer = asmVer != null && !(asmVer.Major == 1 && asmVer.Minor == 0 && asmVer.Build <= 0);
+            CurrentLauncherVersion = isExplicitVer
+                ? $"{asmVer!.Major}.{asmVer.Minor}.{Math.Max(0, asmVer.Build)}"
                 : "1.1.2";
 
             if (File.Exists(_versionsFilePath))
@@ -2266,25 +2351,6 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private static bool IsRemoteNewer(string current, string remote) =>
         ParseNormalizedVersion(remote) > ParseNormalizedVersion(current);
-
-    private static void SafeDeleteDirectory(string targetDir)
-    {
-        if (!Directory.Exists(targetDir)) return;
-        int fileCount = 0;
-        const int MaxFiles = 10000;
-        foreach (string file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
-        {
-            if (fileCount++ >= MaxFiles) break;
-            try { File.SetAttributes(file, FileAttributes.Normal); }
-            catch (Exception ex) { Log.Catch(ex, "SafeDeleteDirectory:SetAttributes"); }
-        }
-
-        for (int i = 0; i < 3; i++)
-        {
-            try { Directory.Delete(targetDir, true); return; }
-            catch (IOException) { Thread.Sleep(200); }
-        }
-    }
 
     private static void FlattenArchivesSafely(string targetDir, string searchPattern)
     {

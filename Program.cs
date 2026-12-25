@@ -1,5 +1,4 @@
-﻿#nullable enable
-using System;
+﻿using System;
 using Avalonia;
 using Microsoft.Extensions.DependencyInjection;
 using CapeLandLauncher.Services;
@@ -61,6 +60,7 @@ internal sealed class Program
             var modManager = sp.GetRequiredService<IModManagerService>();
             return new ModrinthService(modManager);
         });
+        services.AddSingleton<IIconCacheService, IconCacheService>();
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<HomeViewModel>();

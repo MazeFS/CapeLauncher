@@ -40,4 +40,10 @@ public interface IInstanceService
     void DeleteWorld(InstanceConfig instance, string folderName);
     Task<string> ReadLatestLogAsync(InstanceConfig instance, int maxLines = 250);
     InstanceStatsSummary GetInstanceStats(InstanceConfig instance);
+    List<LocalModEntry> GetInstalledResourcePacks(InstanceConfig instance);
+    bool ToggleResourcePackEnabled(InstanceConfig instance, string fileName);
+    bool DeleteResourcePack(InstanceConfig instance, string fileName);
+    List<LocalModEntry> GetInstalledShaderPacks(InstanceConfig instance);
+    bool ToggleShaderPackEnabled(InstanceConfig instance, string fileName);
+    bool DeleteShaderPack(InstanceConfig instance, string fileName);
 }

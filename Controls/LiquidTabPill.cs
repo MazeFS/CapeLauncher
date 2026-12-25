@@ -1,6 +1,7 @@
-#nullable enable
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
@@ -40,6 +41,8 @@ public sealed class LiquidTabPill : Control
         get => GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
+
+    public event EventHandler<int>? TabSelected;
 
     private const string SkslSource = """
         uniform float2 u_origin;
@@ -96,12 +99,19 @@ public sealed class LiquidTabPill : Control
     private double _lastTickSec;
     private bool _isAttached;
     private bool _frameScheduled;
+    private Panel? _hostPanel;
 
     private float _leadX;
     private float _trailX;
     private float _leadVel;
     private float _trailVel;
     private bool _initialized;
+
+    private bool _isPressing;
+    private bool _isDragging;
+    private Point _pressPos;
+    private double _grabOffsetX;
+    private float _dragTargetX;
 
     public LiquidTabPill()
     {
@@ -118,6 +128,16 @@ public sealed class LiquidTabPill : Control
             _trailX = _leadX;
             _initialized = true;
         }
+
+        _hostPanel = Parent as Panel;
+        if (_hostPanel != null)
+        {
+            _hostPanel.AddHandler(InputElement.PointerPressedEvent, OnHostPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+            _hostPanel.AddHandler(InputElement.PointerMovedEvent, OnHostPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+            _hostPanel.AddHandler(InputElement.PointerReleasedEvent, OnHostPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+            _hostPanel.PointerCaptureLost += OnHostPointerCaptureLost;
+        }
+
         _lastTickSec = _clock.Elapsed.TotalSeconds;
         ActualThemeVariantChanged += OnThemeVariantChanged;
         InvalidateVisual();
@@ -128,10 +148,97 @@ public sealed class LiquidTabPill : Control
         base.OnDetachedFromVisualTree(e);
         _isAttached = false;
         _frameScheduled = false;
+        _isPressing = false;
+        _isDragging = false;
+
+        if (_hostPanel != null)
+        {
+            _hostPanel.RemoveHandler(InputElement.PointerPressedEvent, OnHostPointerPressed);
+            _hostPanel.RemoveHandler(InputElement.PointerMovedEvent, OnHostPointerMoved);
+            _hostPanel.RemoveHandler(InputElement.PointerReleasedEvent, OnHostPointerReleased);
+            _hostPanel.PointerCaptureLost -= OnHostPointerCaptureLost;
+            _hostPanel = null;
+        }
+
         ActualThemeVariantChanged -= OnThemeVariantChanged;
     }
 
     private void OnThemeVariantChanged(object? sender, EventArgs e) => InvalidateVisual();
+
+    private void OnHostPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_hostPanel == null) return;
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed) return;
+
+        _isPressing = true;
+        _isDragging = false;
+        _pressPos = point.Position;
+
+        double pillW = PillWidth;
+        _grabOffsetX = (_pressPos.X >= _leadX && _pressPos.X <= _leadX + pillW)
+            ? _pressPos.X - _leadX
+            : pillW * 0.5;
+    }
+
+    private void OnHostPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_isPressing || _hostPanel == null) return;
+
+        Point pos = e.GetPosition(this);
+        if (!_isDragging)
+        {
+            if (Math.Abs(pos.X - _pressPos.X) < 6.0) return;
+            _isDragging = true;
+            _dragTargetX = _leadX;
+            e.Pointer.Capture(_hostPanel);
+        }
+
+        double maxX = Math.Max(0.0, Bounds.Width - PillWidth);
+        double rawX = pos.X - _grabOffsetX;
+        double targetX = rawX < 0.0
+            ? rawX * 0.18
+            : rawX > maxX
+                ? maxX + (rawX - maxX) * 0.18
+                : rawX;
+
+        _dragTargetX = (float)targetX;
+        e.Handled = true;
+        ScheduleNextFrame();
+    }
+
+    private void OnHostPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_isPressing) return;
+
+        bool wasDragging = _isDragging;
+        _isPressing = false;
+        _isDragging = false;
+
+        if (!wasDragging) return;
+
+        e.Pointer.Capture(null);
+        e.Handled = true;
+
+        double pillW = Math.Max(1.0, PillWidth);
+        int tabCount = Math.Max(1, (int)Math.Round(Bounds.Width / pillW));
+        double maxX = Math.Max(0.0, Bounds.Width - pillW);
+        double center = Math.Clamp(_dragTargetX, 0.0, maxX) + pillW * 0.5;
+        int index = Math.Clamp((int)(center / pillW), 0, tabCount - 1);
+
+        TabSelected?.Invoke(this, index);
+        _lastTickSec = _clock.Elapsed.TotalSeconds;
+        ScheduleNextFrame();
+    }
+
+    private void OnHostPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_isDragging) return;
+        _isPressing = false;
+        _isDragging = false;
+        _lastTickSec = _clock.Elapsed.TotalSeconds;
+        ScheduleNextFrame();
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -165,38 +272,48 @@ public sealed class LiquidTabPill : Control
         if (!_isAttached) return;
 
         double now = _clock.Elapsed.TotalSeconds;
-        float dt = (float)Math.Clamp(now - _lastTickSec, 0.001, 0.033);
+        float dt = (float)Math.Clamp(now - _lastTickSec, 0.0005, 0.033);
         _lastTickSec = now;
 
-        float target = (float)TargetOffsetX;
+        float target = _isDragging ? _dragTargetX : (float)TargetOffsetX;
+        float leadStiffness = _isDragging ? 580f : 280f;
+        float leadDamping = _isDragging ? 34f : 24f;
+        float trailStiffness = _isDragging ? 165f : 115f;
+        float trailDamping = _isDragging ? 19f : 17f;
 
-        const float leadStiffness = 260f;
-        const float leadDamping = 24f;
-        const float trailStiffness = 105f;
-        const float trailDamping = 17f;
-
-        float leadForce = (target - _leadX) * leadStiffness - _leadVel * leadDamping;
-        _leadVel += leadForce * dt;
-        _leadX += _leadVel * dt;
-
-        float trailForce = (target - _trailX) * trailStiffness - _trailVel * trailDamping;
-        _trailVel += trailForce * dt;
-        _trailX += _trailVel * dt;
-
-        bool settled =
-            MathF.Abs(target - _leadX) < 0.08f &&
-            MathF.Abs(target - _trailX) < 0.08f &&
-            MathF.Abs(_leadVel) < 0.5f &&
-            MathF.Abs(_trailVel) < 0.5f;
-
-        if (settled)
+        float remaining = dt;
+        while (remaining > 0f)
         {
-            _leadX = target;
-            _trailX = target;
-            _leadVel = 0f;
-            _trailVel = 0f;
-            InvalidateVisual();
-            return;
+            float step = MathF.Min(remaining, 1f / 120f);
+
+            float leadForce = (target - _leadX) * leadStiffness - _leadVel * leadDamping;
+            _leadVel += leadForce * step;
+            _leadX += _leadVel * step;
+
+            float trailForce = (target - _trailX) * trailStiffness - _trailVel * trailDamping;
+            _trailVel += trailForce * step;
+            _trailX += _trailVel * step;
+
+            remaining -= step;
+        }
+
+        if (!_isDragging)
+        {
+            bool settled =
+                MathF.Abs(target - _leadX) < 0.08f &&
+                MathF.Abs(target - _trailX) < 0.08f &&
+                MathF.Abs(_leadVel) < 0.5f &&
+                MathF.Abs(_trailVel) < 0.5f;
+
+            if (settled)
+            {
+                _leadX = target;
+                _trailX = target;
+                _leadVel = 0f;
+                _trailVel = 0f;
+                InvalidateVisual();
+                return;
+            }
         }
 
         InvalidateVisual();
@@ -212,7 +329,8 @@ public sealed class LiquidTabPill : Control
         float left = Math.Clamp(MathF.Min(_leadX, _trailX), 0f, maxW);
         float right = Math.Clamp(MathF.Max(_leadX, _trailX) + pillW, 0f, maxW);
         float stretch = MathF.Abs(_leadX - _trailX);
-        float squishY = MathF.Min(7.0f, stretch * 0.16f);
+        float edgePull = _leadX < 0f ? -_leadX : (_leadX + pillW > maxW ? _leadX + pillW - maxW : 0f);
+        float squishY = MathF.Min(7.0f, (stretch + edgePull * 0.7f) * 0.16f);
 
         float drawW = MathF.Max(pillW * 0.5f, right - left);
         float drawH = MathF.Max(18f, (float)Bounds.Height - squishY);
@@ -233,10 +351,6 @@ public sealed class LiquidTabPill : Control
 
     private sealed class LiquidPillDrawOp : ICustomDrawOperation
     {
-        [ThreadStatic] private static float[]? t_originVec;
-        [ThreadStatic] private static float[]? t_sizeVec;
-        [ThreadStatic] private static SKColor[]? t_fallbackColors;
-
         private readonly float _x;
         private readonly float _y;
         private readonly float _w;
@@ -262,14 +376,6 @@ public sealed class LiquidTabPill : Control
         public bool HitTest(Point p) => false;
         public bool Equals(ICustomDrawOperation? other) => false;
         public void Dispose() { }
-
-        private static float[] FillVec2(ref float[]? slot, float x, float y)
-        {
-            slot ??= new float[2];
-            slot[0] = x;
-            slot[1] = y;
-            return slot;
-        }
 
         public void Render(ImmediateDrawingContext context)
         {
@@ -300,8 +406,8 @@ public sealed class LiquidTabPill : Control
                 try
                 {
                     var uniforms = new SKRuntimeEffectUniforms(effect);
-                    uniforms["u_origin"] = FillVec2(ref t_originVec, _x, _y);
-                    uniforms["u_size"] = FillVec2(ref t_sizeVec, _w, _h);
+                    uniforms["u_origin"] = new[] { _x, _y };
+                    uniforms["u_size"] = new[] { _w, _h };
                     uniforms["u_radius"] = r;
                     uniforms["u_stretch"] = _stretch;
                     uniforms["u_dark"] = _isDark ? 1f : 0f;
@@ -316,14 +422,12 @@ public sealed class LiquidTabPill : Control
                 }
             }
 
-            t_fallbackColors ??= new SKColor[2];
-            t_fallbackColors[0] = _isDark ? new SKColor(255, 255, 255, 76) : new SKColor(255, 255, 255, 252);
-            t_fallbackColors[1] = _isDark ? new SKColor(255, 255, 255, 34) : new SKColor(246, 248, 252, 240);
-
+            SKColor topColor = _isDark ? new SKColor(255, 255, 255, 76) : new SKColor(255, 255, 255, 252);
+            SKColor botColor = _isDark ? new SKColor(255, 255, 255, 34) : new SKColor(246, 248, 252, 240);
             using var grad = SKShader.CreateLinearGradient(
                 new SKPoint(_x, _y),
                 new SKPoint(_x, _y + _h),
-                t_fallbackColors,
+                new[] { topColor, botColor },
                 null,
                 SKShaderTileMode.Clamp);
             using var fallbackPaint = new SKPaint { Shader = grad, IsAntialias = true };

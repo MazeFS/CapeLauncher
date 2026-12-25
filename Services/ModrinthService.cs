@@ -1,4 +1,3 @@
-#nullable enable
 using CapeLandLauncher.Models;
 using System;
 using System.Collections.Generic;
@@ -153,7 +152,30 @@ public sealed class ModrinthService : IModrinthService
         return results;
     }
 
-    public async Task<ModrinthVersionInfo?> GetCompatibleVersionAsync(
+    public async Task<string?> GetProjectIconUrlAsync(string projectId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(projectId)) return null;
+
+        try
+        {
+            string url = $"{ApiBase}/project/{Uri.EscapeDataString(projectId)}";
+            string json = await _httpClient.GetStringAsync(url, cancellationToken);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("icon_url", out var ic) && ic.ValueKind == JsonValueKind.String)
+                return ic.GetString();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    public async Task<List<ModrinthVersionInfo>> GetCompatibleVersionsAsync(
         string projectId,
         string mcVersion,
         string? loader = null,
@@ -178,14 +200,27 @@ public sealed class ModrinthService : IModrinthService
         string json = await _httpClient.GetStringAsync(url, cancellationToken);
         using var doc = JsonDocument.Parse(json);
 
-        if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
-
         var candidates = new List<ModrinthVersionInfo>();
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return candidates;
+
         foreach (var item in doc.RootElement.EnumerateArray())
         {
             var parsed = ParseVersionElement(item);
             if (parsed != null) candidates.Add(parsed);
         }
+
+        return candidates;
+    }
+
+    public async Task<ModrinthVersionInfo?> GetCompatibleVersionAsync(
+        string projectId,
+        string mcVersion,
+        string? loader = null,
+        ModrinthProjectType projectType = ModrinthProjectType.Mod,
+        CancellationToken cancellationToken = default)
+    {
+        List<ModrinthVersionInfo> candidates = await GetCompatibleVersionsAsync(
+            projectId, mcVersion, loader, projectType, cancellationToken);
 
         if (candidates.Count == 0) return null;
 

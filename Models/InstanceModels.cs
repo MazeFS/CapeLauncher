@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
@@ -57,7 +56,10 @@ public sealed record LocalModEntry(
     string FullPath,
     bool IsEnabled,
     bool IsManaged,
-    long SizeBytes
+    long SizeBytes,
+    string? DisplayName = null,
+    string? Version = null,
+    byte[]? IconBytes = null
 );
 
 public sealed record LocalWorldEntry(

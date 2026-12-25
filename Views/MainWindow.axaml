@@ -121,7 +121,8 @@
 						        VerticalAlignment="Center"
 						        IsVisible="{Binding IsAuthenticated}">
 							<Panel Width="312" Height="34">
-								<controls:LiquidTabPill TargetOffsetX="{Binding ActiveTabPillOffsetX}"
+								<controls:LiquidTabPill x:Name="TabPill"
+								                        TargetOffsetX="{Binding ActiveTabPillOffsetX}"
 								                        PillWidth="104"
 								                        CornerRadius="10"/>
 

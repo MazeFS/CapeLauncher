@@ -1,4 +1,3 @@
-#nullable enable
 using CapeLandLauncher.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;

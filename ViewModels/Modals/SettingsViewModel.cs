@@ -1,4 +1,3 @@
-#nullable enable
 using CapeLandLauncher.Models;
 using CapeLandLauncher.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -112,10 +111,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
             string shared = _main.InstanceService.SharedPath;
             await Task.Run(() =>
             {
-                SafeDeleteDirectory(Path.Combine(shared, "versions"));
-                SafeDeleteDirectory(Path.Combine(shared, "libraries"));
-                SafeDeleteDirectory(Path.Combine(shared, "bin"));
-                SafeDeleteDirectory(Path.Combine(shared, "managed_mods"));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(shared, "versions"));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(shared, "libraries"));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(shared, "bin"));
+                FileSystemUtil.DeleteDirectoryWithRetry(Path.Combine(shared, "managed_mods"));
             });
 
             StatusMessage = "Кэш ядра и библиотек очищен (сборки и миры сохранены).";
@@ -152,32 +151,5 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _main.PropertyChanged -= OnMainPropertyChanged;
         _themeService.ThemeChanged -= OnThemeChanged;
         base.OnDisposing();
-    }
-
-    private static void SafeDeleteDirectory(string targetDir)
-    {
-        if (!Directory.Exists(targetDir)) return;
-
-        int fileCount = 0;
-        const int MaxFiles = 10000;
-        foreach (string file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
-        {
-            if (fileCount++ >= MaxFiles) break;
-            try { File.SetAttributes(file, FileAttributes.Normal); }
-            catch (Exception ex) { Log.Catch(ex, "SafeDeleteDirectory:SetAttributes"); }
-        }
-
-        for (int i = 0; i < 3; i++)
-        {
-            try
-            {
-                Directory.Delete(targetDir, true);
-                return;
-            }
-            catch (IOException)
-            {
-                Thread.Sleep(150);
-            }
-        }
     }
 }

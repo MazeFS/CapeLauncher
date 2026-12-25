@@ -1,5 +1,4 @@
-﻿#nullable enable
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -62,7 +61,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
         return LaunchAsync(request, onProgress, null, cancellationToken);
     }
-
+    
     public async Task LaunchAsync(
         LaunchRequest request,
         Action<string, double>? onProgress = null,
@@ -87,7 +86,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         List<string> jarFiles = await Task.Run(
             () => ResolveLibrariesForVersion(versionsPath, librariesPath, request.VersionId, request.VanillaVersionId),
             cancellationToken);
-
+        
         string mainClass = ResolveMainClass(versionsPath, request, jarFiles);
         bool needsFabric = mainClass.Contains("knot", StringComparison.OrdinalIgnoreCase) ||
                            request.VersionId.Contains("fabric", StringComparison.OrdinalIgnoreCase);
@@ -120,7 +119,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         await Task.Run(() => ExtractNativesFromJars(jarFiles, nativesFullPath), cancellationToken);
 
         char pathSeparator = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ';' : ':';
-        bool useAbsolutePaths = isBootstrapLauncher || IsAsciiPath(_sharedPath);
+        bool useAbsolutePaths = IsAsciiPath(_sharedPath);
 
         var formattedJars = jarFiles
             .Select(j => useAbsolutePaths ? j.Replace('\\', '/') : ToRelativeUnixPath(gameDir, j))
@@ -267,16 +266,37 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         string runtimeDir = Path.Combine(_sharedPath, "runtime");
         if (!Directory.Exists(runtimeDir)) return false;
 
-        // Use EnumerateFiles with limit to avoid memory issues
         int fileCount = 0;
         const int MaxFiles = 100;
         foreach (string file in Directory.EnumerateFiles(runtimeDir, exeName, SearchOption.AllDirectories))
         {
             if (fileCount++ >= MaxFiles) break;
-            if (GetJavaMajorFromReleaseFile(file) == requiredMajor)
+            if (GetJavaMajorFromReleaseFile(file) == requiredMajor && IsJavaRuntimeIntact(file, requiredMajor))
                 return true;
         }
         return false;
+    }
+
+    private static bool IsJavaRuntimeIntact(string javaExePath, int major)
+    {
+        try
+        {
+            string? binDir = Path.GetDirectoryName(javaExePath);
+            string? jreHome = binDir != null ? Path.GetDirectoryName(binDir) : null;
+            if (string.IsNullOrEmpty(jreHome)) return false;
+
+            if (File.Exists(Path.Combine(jreHome, ".jre_ready"))) return true;
+
+            if (major >= 9)
+                return File.Exists(Path.Combine(jreHome, "lib", "modules"));
+
+            return File.Exists(Path.Combine(jreHome, "lib", "rt.jar")) ||
+                   File.Exists(Path.Combine(jreHome, "jre", "lib", "rt.jar"));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool IsAsciiPath(string path)
@@ -524,7 +544,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             }
         }
     }
-
+    
     private static string ReplacePlaceholders(
         string raw,
         string nativesArgPath,
@@ -539,6 +559,7 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
             .Replace("${classpath_separator}", cpSep, StringComparison.Ordinal)
             .Replace("${classpath}", classPath, StringComparison.Ordinal)
             .Replace("${version_name}", versionName, StringComparison.Ordinal)
+            .Replace("${game_directory}", ".", StringComparison.Ordinal)
             .Replace("${launcher_name}", "CapeLand", StringComparison.Ordinal)
             .Replace("${launcher_version}", "2.0", StringComparison.Ordinal);
     }
@@ -955,12 +976,12 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                 string logContent = ReadSharedLogTail(gameLogPath);
 
                 if (process.ExitCode != 0 || ContainsFatalStartupError(logContent))
-                {
-                    SaveCrashLog(crashLogPath, logContent);
-                    string hint = ExtractFirstErrorHint(logContent);
-                    throw new Exception(
-                        $"Игра аварийно закрылась с кодом {process.ExitCode}.{hint}\nЛог сохранён в: launcher_crash.log");
-                }
+                    {
+                        SaveCrashLog(crashLogPath, gameLogPath, logContent);
+                        string hint = ExtractFirstErrorHint(logContent);
+                        throw new Exception(
+                            $"Игра аварийно закрылась с кодом {process.ExitCode}.{hint}\nПолный лог: {crashLogPath}");
+                    }
                 return;
             }
 
@@ -1008,17 +1029,8 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
 
         string[] lines = fullLog.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
-        string? causedBy = lines.FirstOrDefault(l => l.Contains("Caused by:", StringComparison.OrdinalIgnoreCase));
-        if (causedBy != null) return $"\nПричина: {causedBy.Trim()}";
-
-        string? firstErrorLine = lines.FirstOrDefault(l =>
-            l.Contains("UnsatisfiedLinkError", StringComparison.OrdinalIgnoreCase) ||
-            l.Contains("UnsupportedClassVersionError", StringComparison.OrdinalIgnoreCase) ||
-            l.Contains("ClassNotFoundException", StringComparison.OrdinalIgnoreCase) ||
-            l.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
-            l.Contains("Error", StringComparison.OrdinalIgnoreCase));
-
-        return firstErrorLine != null ? $"\nПричина: {firstErrorLine.Trim()}" : string.Empty;
+        var tail = lines.TakeLast(12).ToArray();
+        return "\n" + string.Join(Environment.NewLine, tail);
     }
 
     private static string ReadSharedLogTail(string path)
@@ -1041,13 +1053,21 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
         }
     }
 
-    private static void SaveCrashLog(string crashLogPath, string content)
+    private static void SaveCrashLog(string crashLogPath, string gameLogPath, string fallbackContent)
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(content))
+            if (File.Exists(gameLogPath) && new FileInfo(gameLogPath).Length > 0)
             {
-                File.WriteAllText(crashLogPath, content, new UTF8Encoding(false));
+                using var src = new FileStream(gameLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var dst = new FileStream(crashLogPath, FileMode.Create, FileAccess.Write, FileShare.None);
+                src.CopyTo(dst);
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(fallbackContent))
+            {
+                File.WriteAllText(crashLogPath, fallbackContent, new UTF8Encoding(false));
             }
         }
         catch (Exception ex)
@@ -1181,6 +1201,8 @@ public sealed class MinecraftLauncherService : IMinecraftLauncherService
                                 AddCandidateUrls(missingArtifacts, targetPath,
                                     baseRepo + relPath,
                                     "https://libraries.minecraft.net/" + relPath,
+                                    "https://maven.fabricmc.net/" + relPath,
+                                    "https://maven.quiltmc.org/repository/release/" + relPath,
                                     "https://repo1.maven.org/maven2/" + relPath,
                                     "https://bmclapi2.bangbang93.com/maven/" + relPath);
                             }

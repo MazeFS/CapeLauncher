@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -177,12 +176,6 @@ public sealed partial class HomeViewModel : ViewModelBase
         {
             Main.SwitchTab(NavigationTab.Profiles);
         }
-    }
-
-    [RelayCommand]
-    private void GoToProfiles()
-    {
-        Main.SwitchTab(NavigationTab.Profiles);
     }
 
     [RelayCommand]

@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;

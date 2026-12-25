@@ -1,10 +1,10 @@
-#nullable enable
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
+using CapeLandLauncher.Models;
 using CapeLandLauncher.Services;
 using CapeLandLauncher.ViewModels;
 using CapeLandLauncher.ViewModels.Modals;
@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TabPill.TabSelected += OnTabPillSelected;
         DataContext = Program.Services.GetRequiredService<MainViewModel>();
 
         LoadWindowIcon();
@@ -58,11 +59,24 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        TabPill.TabSelected -= OnTabPillSelected;
         base.OnClosed(e);
         if (DataContext is IDisposable disposable)
         {
             disposable.Dispose();
         }
+    }
+
+    private void OnTabPillSelected(object? sender, int index)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        NavigationTab tab = index switch
+        {
+            1 => NavigationTab.Profiles,
+            2 => NavigationTab.Wardrobe,
+            _ => NavigationTab.Home
+        };
+        vm.SwitchTab(tab);
     }
 
     private void LoadWindowIcon()

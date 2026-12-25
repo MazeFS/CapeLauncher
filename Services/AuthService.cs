@@ -1,5 +1,4 @@
-﻿#nullable enable
-using Avalonia.Media.Imaging;
+﻿using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using CapeLandLauncher.Models;
 using SkiaSharp;

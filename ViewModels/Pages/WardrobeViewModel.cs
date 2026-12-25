@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CapeLandLauncher.Models;
@@ -227,7 +226,6 @@ public sealed partial class WardrobeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
     private void SelectCategory(WardrobeCategory category)
     {
         if (SelectedCategory == category && _loadedItems.Count > 0) return;

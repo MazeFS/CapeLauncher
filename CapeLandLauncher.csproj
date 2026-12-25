@@ -6,9 +6,9 @@
 		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 		<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-		<Version>1.1.6</Version>
-		<AssemblyVersion>1.1.0.6</AssemblyVersion>
-		<FileVersion>1.1.0.6</FileVersion>
+		<Version>1.1.8</Version>
+		<AssemblyVersion>1.1.0.8</AssemblyVersion>
+		<FileVersion>1.1.0.8</FileVersion>
 		<ApplicationIcon>Assets/logo.ico</ApplicationIcon>
 	</PropertyGroup>
 
@@ -23,6 +23,6 @@
 		<PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.0" />
 		<PackageReference Include="Avalonia.Fonts.Inter" Version="11.1.0" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
 	</ItemGroup>
 </Project>

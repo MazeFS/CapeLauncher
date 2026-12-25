@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -25,7 +24,6 @@ public partial class App : Application
             var gamePathService = Program.Services.GetRequiredService<IGamePathService>();
             gamePathService.EnsureLinuxDesktopIntegration();
 
-            // Apply the persisted theme before the main window is created
             var themeService = Program.Services.GetRequiredService<IThemeService>();
             themeService.Initialize();
 
@@ -33,11 +31,12 @@ public partial class App : Application
             desktop.MainWindow = mainWin;
             mainWin.Show();
 
-            // Initialize MainViewModel after window is created (to avoid circular dependency)
             if (mainWin.DataContext is MainViewModel mainVm)
             {
                 _ = mainVm.InitializeAsync();
             }
+
+            Program.Services.GetRequiredService<IIconCacheService>().StartWarmupInBackground();
         }
     }
 }

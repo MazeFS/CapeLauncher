@@ -1,4 +1,3 @@
-#nullable enable
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
@@ -67,9 +66,6 @@ public sealed class ThemeService : IThemeService
             if (Application.Current is { } app)
             {
                 app.RequestedThemeVariant = variant;
-
-                // Just switching RequestedThemeVariant is enough when ThemeDictionaries are set up in XAML
-                // The ResourceDictionary with ThemeDictionaries handles the rest automatically
             }
 
             if (raiseEvent)
@@ -80,7 +76,6 @@ public sealed class ThemeService : IThemeService
     private static ThemeVariant ResolveVariant(string themeId) => themeId switch
     {
         LightThemeId => ThemeVariant.Light,
-        // Custom themes are not implemented yet; fall back to the dark base variant.
         _ => ThemeVariant.Dark
     };
 

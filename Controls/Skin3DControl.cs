@@ -1,5 +1,4 @@
-﻿#nullable enable
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using CapeLandLauncher.Services;
 using Avalonia.Input;
@@ -97,6 +96,7 @@ public sealed class Skin3DControl : Panel
     private static readonly Comparison<ProjectedFace> DepthComparison = static (a, b) => a.Depth.CompareTo(b.Depth);
     private static readonly float[] GlowPositions = { 0f, 0.55f, 1f };
     private static readonly float[] ShadowPositions = { 0f, 0.48f, 1f };
+    private static readonly double[] RefreshRatePresets = { 60.0, 75.0, 90.0, 120.0, 144.0, 165.0, 240.0 };
 
     private readonly Image _viewport;
     private readonly List<ProjectedFace> _faces = new(96);
@@ -124,8 +124,16 @@ public sealed class Skin3DControl : Panel
 
     private float _yaw = 22f;
     private float _pitch = 8f;
+    private float _targetYaw = 22f;
+    private float _targetPitch = 8f;
     private float _inspectYawOffset;
     private bool _isDragging;
+
+    private bool _hasPrevFrameTime;
+    private TimeSpan _prevFrameTime;
+    private double _smoothFrameDt = 1.0 / 60.0;
+    private double _detectedHz = 60.0;
+    private long _frameCounter;
     private bool _hasMovedWhilePressed;
     private Point _pressPos;
     private Point _lastPointerPos;
@@ -138,7 +146,6 @@ public sealed class Skin3DControl : Panel
 
     private readonly Stopwatch _animClock = Stopwatch.StartNew();
     private double _lastFrameTime;
-    private double _lastRenderSec;
     private double _inspectStartTime;
     private readonly Random _rng = new();
 
@@ -254,7 +261,8 @@ public sealed class Skin3DControl : Panel
         UpdateSkinBitmap(SkinBytes);
         UpdateCapeBitmap(CapeBytes);
         _lastFrameTime = _animClock.Elapsed.TotalSeconds;
-        _lastRenderSec = 0;
+        _hasPrevFrameTime = false;
+        _frameCounter = 0;
         RenderFrame();
         ScheduleNextFrame();
     }
@@ -379,26 +387,53 @@ public sealed class Skin3DControl : Panel
         topLevel.RequestAnimationFrame(OnAnimationFrame);
     }
 
-    private void OnAnimationFrame(TimeSpan _)
+    private void OnAnimationFrame(TimeSpan frameTime)
     {
         _frameScheduled = false;
         if (!_isAttached || !IsRenderingActive || !IsVisible) return;
         if (_topLevel is Window win && win.WindowState == WindowState.Minimized) return;
 
+        if (_hasPrevFrameTime)
+        {
+            double frameDt = (frameTime - _prevFrameTime).TotalSeconds;
+            if (frameDt > 0.0005 && frameDt < 0.1)
+            {
+                _smoothFrameDt += (frameDt - _smoothFrameDt) * 0.12;
+                _detectedHz = SnapRefreshRate(1.0 / _smoothFrameDt);
+            }
+        }
+        _prevFrameTime = frameTime;
+        _hasPrevFrameTime = true;
+        _frameCounter++;
+
         double now = _animClock.Elapsed.TotalSeconds;
         bool isHighActivity =
             _isDragging ||
+            MathF.Abs(_targetYaw - _yaw) > 0.05f ||
             _currentMode != SkinAnimationMode.Idle ||
             (TrackMouse && (now - _lastMouseMoveSec) < 1.5);
 
-        double minInterval = isHighActivity ? (1.0 / 60.0) : (1.0 / 24.0);
-        if (now - _lastRenderSec >= minInterval)
-        {
-            _lastRenderSec = now;
+        int frameSkip = isHighActivity ? 1 : Math.Max(2, (int)Math.Round(_detectedHz / 60.0));
+        if (frameSkip <= 1 || _frameCounter % frameSkip == 0)
             RenderFrame();
-        }
 
         ScheduleNextFrame();
+    }
+
+    private static double SnapRefreshRate(double hz)
+    {
+        double best = RefreshRatePresets[0];
+        double bestDelta = double.MaxValue;
+        for (int i = 0; i < RefreshRatePresets.Length; i++)
+        {
+            double delta = Math.Abs(hz - RefreshRatePresets[i]);
+            if (delta < bestDelta)
+            {
+                bestDelta = delta;
+                best = RefreshRatePresets[i];
+            }
+        }
+        return best;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -411,6 +446,8 @@ public sealed class Skin3DControl : Panel
             _currentMode = SkinAnimationMode.Idle;
             _inspectYawOffset = 0f;
         }
+        _targetYaw = _yaw;
+        _targetPitch = _pitch;
         _pressPos = e.GetPosition(this);
         _lastPointerPos = _pressPos;
         e.Pointer.Capture(this);
@@ -429,9 +466,9 @@ public sealed class Skin3DControl : Panel
         var delta = pos - _lastPointerPos;
         _lastPointerPos = pos;
 
-        _yaw -= (float)delta.X * 0.75f;
-        _pitch = Math.Clamp(_pitch - (float)delta.Y * 0.55f, -45f, 45f);
-        RenderFrame();
+        _targetYaw -= (float)delta.X * 0.75f;
+        _targetPitch = Math.Clamp(_targetPitch - (float)delta.Y * 0.55f, -45f, 45f);
+        ScheduleNextFrame();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -584,6 +621,10 @@ public sealed class Skin3DControl : Panel
         float glowSmooth = 1f - MathF.Exp(-3.5f * dt);
         _smoothGlowX += (glowTargetX - _smoothGlowX) * glowSmooth;
         _smoothGlowY += (glowTargetY - _smoothGlowY) * glowSmooth;
+
+        float rotSmooth = 1f - MathF.Exp((_isDragging ? -26f : -14f) * dt);
+        _yaw += (_targetYaw - _yaw) * rotSmooth;
+        _pitch += (_targetPitch - _pitch) * rotSmooth;
     }
 
     private void RenderFrame()
@@ -630,7 +671,8 @@ public sealed class Skin3DControl : Panel
             DrawGroundShadow(canvas, pxW, pxH, scale);
         }
 
-        float autoYaw = _isDragging
+        bool inertiaActive = MathF.Abs(_targetYaw - _yaw) > 0.05f;
+        float autoYaw = (_isDragging || inertiaActive)
             ? _yaw
             : _yaw + _inspectYawOffset + MathF.Sin((float)nowSec * 0.55f) * 6f;
 
